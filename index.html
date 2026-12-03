@@ -550,6 +550,10 @@ main{
 
 /* Tablas */
 .tblwrap{overflow-x:auto; border:1px solid var(--line); border-radius:11px; background:#fff}
+.soloesc{display:none}
+@media(min-width:900px){ .soloesc{display:inline} }
+.deslizaAviso{display:none; font-size:11px; color:var(--mut); margin:4px 2px 4px; }
+@media(max-width:899.98px){ .tblwrap.desliza + .deslizaAviso, .deslizaAviso.ver{ display:block } }
 table.t{border-collapse:collapse; width:100%; min-width:420px; font-size:13px}
 table.t th{
   text-align:left; padding:9px 12px; background:var(--bg); color:var(--soft);
@@ -1191,6 +1195,21 @@ function pintaSidebar(){
       '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + SB_IC[id] + "<span>" + l + "</span></button>").join("") + "</nav>" +
     (SOLO_LECTURA ? "" : '<div class="sb-nav" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><button data-act="deshacer" title="Deshacer el último cambio"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Deshacer</span></button></div>');
 }
+function marcaDeslizables(raiz){
+  (raiz || document).querySelectorAll(".tblwrap").forEach(w => {
+    const sobra = w.scrollWidth > w.clientWidth + 4;
+    w.classList.toggle("desliza", sobra);
+    let av = w.nextElementSibling && w.nextElementSibling.classList && w.nextElementSibling.classList.contains("deslizaAviso")
+      ? w.nextElementSibling : null;
+    if(sobra && !av){
+      av = document.createElement("p");
+      av.className = "deslizaAviso";
+      av.textContent = "⇆ Desliza la tabla para ver todas las columnas";
+      w.insertAdjacentElement("afterend", av);
+    }
+    if(!sobra && av) av.remove();
+  });
+}
 function pintaBottomNav(){
   const bn = $("#bottomnav"); if(!bn) return;
   const act = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : (tab === "analitica" ? "ana" : "cfg");
@@ -1211,6 +1230,7 @@ function render(){
   renderTabs();
   pintaSidebar();
   pintaBottomNav();
+  setTimeout(marcaDeslizables, 0);
   const m = $("#main");
   if(wiz){ m.innerHTML = renderWizard(); afterWizardRender(); return; }
   if(tab==="analitica") m.innerHTML = renderAnalitica();
@@ -1353,7 +1373,7 @@ function renderRecibos(){
     "</select></div>",
     (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Crear período — cualquier mes y año, también retroactivo" data-act="nuevoPer">＋ Período</button>'),
     (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Pegar los montos asignados desde tu Excel" data-act="pegaAsig">📋 Asignados</button>'),
-    (SOLO_LECTURA ? "" : '<button class="btn sm ghost" data-act="cfgRec">⚙</button>'),
+    (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Fechas, concepto y muestra del recibo" data-act="cfgRec">⚙<span class="soloesc"> Recibo</span></button>'),
   "</div>");
   if(!pids.length){
     out.push('<div class="banner info" style="margin:4px 0 16px"><b>Bienvenido.</b> Crea el período del mes con el botón <b>＋</b> y pega los montos asignados de tu Excel con <b>📋 Asignados</b>; de ahí salen los recibos generales e individuales.</div>');
@@ -1439,9 +1459,9 @@ function renderRecibos(){
       '<div class="row" style="margin-top:10px">',
         '<button class="btn sm ghost" data-act="genAdd">+ Agregar fila</button>',
         '<button class="btn sm ghost" data-act="genReseed">↻ Desde asignados</button>',
-        '<button class="btn sm ghost" title="Ver cómo salen" data-act="genVer" '+(nOK?"":"disabled")+'>👁</button>',
-        '<button class="btn sm ghost" title="Un PDF por director" data-act="genInd" '+(nOK?"":"disabled")+'>👥</button>',
-        '<button class="btn sm ghost" title="Imprimir" data-act="genPdf" '+(nOK?"":"disabled")+'>🖨</button>',
+        '<button class="btn sm ghost" title="Ver cómo salen" data-act="genVer" '+(nOK?"":"disabled")+'>👁<span class="soloesc"> Ver</span></button>',
+        '<button class="btn sm ghost" title="Un PDF por director" data-act="genInd" '+(nOK?"":"disabled")+'>👥<span class="soloesc"> Por director</span></button>',
+        '<button class="btn sm ghost" title="Imprimir" data-act="genPdf" '+(nOK?"":"disabled")+'>🖨<span class="soloesc"> Imprimir</span></button>',
         '<button class="btn sm grow" data-act="genLote" '+(nOK?"":"disabled")+'>⬇ PDF en lote ('+nOK+")</button>",
       "</div>",
     "</div>");
@@ -1529,9 +1549,9 @@ function renderRecibos(){
         '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:'+(ar.firmado?"var(--ok)":"var(--soft)")+'" title="Ya me regresaron los recibos firmados"><input type="checkbox" data-firmok="'+suf+'" '+(ar.firmado?"checked":"")+' style="width:auto;accent-color:var(--ok)"> ✍ Firmado</label>',
       "</div>",
       '<div class="row" style="margin-top:8px;gap:6px">',
-        (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Capturar / editar montos" data-ver="'+suf+'">✎</button>'),
+        (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Capturar / editar montos" data-ver="'+suf+'">✎<span class="soloesc"> Editar</span></button>'),
         '<button class="btn sm ghost" data-act="verArea" data-suf="'+suf+'">👁 Ver</button>',
-        '<button class="btn sm ghost" title="Un PDF por persona (p. ej. DG y asistente por separado)" data-act="recInd" data-suf="'+suf+'" '+(cuadra?"":"disabled")+">👥</button>",
+        '<button class="btn sm ghost" title="Un PDF por persona (p. ej. DG y asistente por separado)" data-act="recInd" data-suf="'+suf+'" '+(cuadra?"":"disabled")+">👥<span class='soloesc'> Por persona</span></button>",
         '<button class="btn sm sec" data-act="pdfDl" data-suf="'+suf+'" '+(cuadra?"":"disabled")+">⬇ PDF</button>",
         '<button class="btn sm wa grow" data-act="pdfWa" data-suf="'+suf+'" '+(cuadra?"":"disabled")+">📤 Enviar recibos</button>",
       "</div>",
@@ -2297,6 +2317,7 @@ async function cargarBitacora(){
         lista.map(x => "<tr><td class='num' style='white-space:nowrap'>"+esc(x.fecha)+"</td><td>"+esc(x.usuario)+"</td><td>"+esc(String(x.accion||"").replace(/_/g," "))+"</td><td>"+esc(x.detalle||"")+"</td></tr>").join("")+
         "</tbody></table></div>"
       : '<p class="muted">Aún sin movimientos.</p>';
+    marcaDeslizables(box);
   }catch(e){ box.innerHTML = '<p class="muted">⚠ '+esc(e.message)+'</p>'; }
 }
 function cfg_papelera(){

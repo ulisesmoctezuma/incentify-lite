@@ -626,7 +626,6 @@ table.t td.r,table.t th.r{text-align:right}
     padding:18px 13px 14px; position:sticky; top:0; height:100vh; }
   .appcol{ flex:1; min-width:0; }
   .appcol > header.app, .appcol > #tabs{ display:none !important; }
-  #main .pills:has([data-subrec]){ display:none; }
 }
 .sb-brand{ display:flex; gap:10px; align-items:center; padding:2px 5px 12px; border-bottom:1px solid var(--line); margin-bottom:14px; }
 .sb-lite{ font-size:9px; letter-spacing:.2em; border:1.5px solid var(--vino); color:var(--vino); border-radius:99px; padding:.2em .5em .16em .62em; font-weight:600; }
@@ -639,6 +638,28 @@ table.t td.r,table.t th.r{text-align:right}
 .sb-nav button.on{ background:var(--vinoBg); color:var(--vino); }
 .sb-nav svg, .sb-foot svg{ width:17px; height:17px; flex-shrink:0; }
 .sb-foot{ margin-top:auto; border-top:1px solid var(--line); padding-top:8px; }
+
+/* ── Teléfono: barra de navegación inferior ── */
+#main .pills:has([data-subrec]){ display:none; }
+#bottomnav{ display:none; }
+@media(max-width:899.98px){
+  #tabs{ display:none; }
+  #bottomnav{ position:fixed; left:0; right:0; bottom:0; z-index:40;
+    display:flex; align-items:flex-end; justify-content:space-around;
+    background:var(--card); border-top:1px solid var(--line);
+    padding:6px 4px calc(7px + env(safe-area-inset-bottom,0px)); }
+  #bottomnav button{ background:none; border:0; font-family:inherit; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:3px;
+    font-size:10.5px; font-weight:600; color:var(--soft); padding:4px 8px; border-radius:10px; min-width:56px; }
+  #bottomnav button svg{ width:21px; height:21px; }
+  #bottomnav button.on{ color:var(--vino); }
+  #bottomnav .fab{ background:var(--vino); color:#fff; width:52px; height:52px; border-radius:16px;
+    align-items:center; justify-content:center; font-size:25px; line-height:1;
+    margin-top:-16px; box-shadow:0 6px 14px rgba(125,35,66,.35); padding:0; min-width:0; }
+  main{ padding-bottom:calc(86px + env(safe-area-inset-bottom,0px)) !important; }
+  .row > .cabrec{ flex:1 1 100%; }
+  body.asistente #bottomnav .fab{ display:none; }
+}
 </style>
 </head>
 <body>
@@ -672,6 +693,7 @@ table.t td.r,table.t th.r{text-align:right}
 
 <nav class="tabs" id="tabs"></nav>
 <main id="main"></main>
+<nav id="bottomnav"></nav>
 </div>
 <div id="printArea"></div>
 <div id="modalRoot"></div>
@@ -1137,24 +1159,34 @@ const TABS = [["recibos","Administración"],["analitica","Analítica"],["config"
 let tab = "recibos";
 let ui = { buscar:"", perSel:"", areaSel:"", verArea:null, msgTipo:"sol", encEdit:null, fArea:"", areaPad:"", prevAbierta:false, prevSuf:"", subRec:"gen", fRec:[], fAbierto:false, cfgSec:"recibo" };
 
-function pintaSidebar(){
-  const dyn = $("#sbDyn"); if(!dyn) return;
-  const q = $("#quienSb"); if(q) q.textContent = SES.user ? (SES.user.nombre || SES.user.usuario) : "";
-  const act = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : (tab === "analitica" ? "ana" : "cfg");
-  const IC = {
+const SB_IC = {
     gen: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
     ind: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 19c.6-3 2.7-4.6 5.2-4.6s4.6 1.6 5.2 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M15.5 9.5h5M15.5 13h5M17.5 16.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
     ana: '<svg viewBox="0 0 24 24"><path d="M5 19V10M10 19V5M15 19v-7M20 19V8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>',
     cfg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3 18 18M18 6l-1.7 1.7M7.7 16.3 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>'
-  };
+};
+function pintaSidebar(){
+  const dyn = $("#sbDyn"); if(!dyn) return;
+  const q = $("#quienSb"); if(q) q.textContent = SES.user ? (SES.user.nombre || SES.user.usuario) : "";
+  const act = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : (tab === "analitica" ? "ana" : "cfg");
   const items = SOLO_LECTURA
     ? [["ind", "Individuales"]]
     : [["gen", "Generales"], ["ind", "Individuales"], ["ana", "Analítica"], ["cfg", "Configuración"]];
   dyn.innerHTML =
     (SOLO_LECTURA ? "" : '<button class="btn full" style="margin:2px 2px 14px" data-act="nuevoPer">＋ Período</button>') +
     '<nav class="sb-nav">' + items.map(([id, l]) =>
-      '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + IC[id] + "<span>" + l + "</span></button>").join("") + "</nav>" +
+      '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + SB_IC[id] + "<span>" + l + "</span></button>").join("") + "</nav>" +
     (SOLO_LECTURA ? "" : '<div class="sb-nav" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><button data-act="deshacer" title="Deshacer el último cambio"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Deshacer</span></button></div>');
+}
+function pintaBottomNav(){
+  const bn = $("#bottomnav"); if(!bn) return;
+  const act = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : (tab === "analitica" ? "ana" : "cfg");
+  const b = (id, l) => '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + SB_IC[id] + "<span>" + l + "</span></button>";
+  bn.innerHTML = SOLO_LECTURA
+    ? b("ind", "Individuales")
+    : b("gen", "Generales") + b("ind", "Individuales") +
+      '<button class="fab" data-act="nuevoPer" title="Crear período">＋</button>' +
+      b("ana", "Analítica") + b("cfg", "Ajustes");
 }
 function renderTabs(){
   const lista = SOLO_LECTURA ? TABS.filter(([id]) => id === "recibos") : TABS;
@@ -1165,6 +1197,7 @@ function render(){
   if(SOLO_LECTURA){ tab = "recibos"; ui.subRec = "ind"; }
   renderTabs();
   pintaSidebar();
+  pintaBottomNav();
   const m = $("#main");
   if(wiz){ m.innerHTML = renderWizard(); afterWizardRender(); return; }
   if(tab==="analitica") m.innerHTML = renderAnalitica();
@@ -1440,7 +1473,7 @@ function renderRecibos(){
       const ue = ultimoEnvio(suf, ui.perSel);
       out.push('<div class="card" style="padding:12px">',
         '<div class="row">',
-          '<div class="grow" style="min-width:0"><strong>'+(posArea(suf)<99? posArea(suf)+". ":"")+esc(suf)+'</strong> <span class="muted">'+esc(nombreArea(suf))+'</span><br><span class="muted">asignado '+fmt$(+ar.asignado||0)+"</span></div>",
+          '<div class="grow cabrec" style="min-width:0"><strong>'+(posArea(suf)<99? posArea(suf)+". ":"")+esc(suf)+'</strong> <span class="muted">'+esc(nombreArea(suf))+'</span><br><span class="muted">asignado '+fmt$(+ar.asignado||0)+"</span></div>",
           '<span class="tag warn">sin distribución</span>',
           (ue ? '<span class="tag">'+esc(ue)+"</span>" : ""),
         "</div>",
@@ -1472,7 +1505,7 @@ function renderRecibos(){
     const compl = !!(ar.entregado && ar.envOk && ar.firmado);
     out.push('<div class="card" style="padding:12px'+(compl?";background:var(--okBg)":"")+'"'+(compl?' title="✓ completa: entregado, enviado y firmado"':"")+'>',
       '<div class="row">',
-        '<div class="grow" style="min-width:0"><strong>'+esc(nombrePdf(suf, ui.perSel))+'</strong><br><span class="muted">'+esc(nombreArea(suf))+' · '+nRec+" recibos</span></div>",
+        '<div class="grow cabrec" style="min-width:0"><strong>'+esc(nombrePdf(suf, ui.perSel))+'</strong><br><span class="muted">'+esc(nombreArea(suf))+' · '+nRec+" recibos</span></div>",
         st,
         '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:'+(ar.entregado?"var(--ok)":"var(--soft)")+'" title="Ya le entregué sus GE en efectivo"><input type="checkbox" data-entok="'+suf+'" '+(ar.entregado?"checked":"")+' style="width:auto;accent-color:var(--ok)"> 💵 Entregado</label>',
         '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:'+(ar.envOk?"var(--ok)":"var(--soft)")+'"><input type="checkbox" data-envok="'+suf+'" '+(ar.envOk?"checked":"")+' style="width:auto;accent-color:var(--ok)"> 📤 Enviado</label>',
@@ -1515,7 +1548,7 @@ function controlCuerpo(per){
     const done = !!(ar.entregado && dist && ar.envOk && ar.firmado);
     return ['<div class="card" style="padding:10px 12px'+(done?";background:var(--okBg)":"")+'">',
       '<div class="row">',
-        '<div class="grow" style="min-width:0"><strong>'+(posArea(s)<99? posArea(s)+". ":"")+esc(s)+'</strong> <span class="muted">'+esc(nombreArea(s))+"</span></div>",
+        '<div class="grow cabrec" style="min-width:0"><strong>'+(posArea(s)<99? posArea(s)+". ":"")+esc(s)+'</strong> <span class="muted">'+esc(nombreArea(s))+"</span></div>",
         (done ? '<span class="tag ok">✓ completa</span>' : ""),
       "</div>",
       '<div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">',

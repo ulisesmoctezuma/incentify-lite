@@ -437,7 +437,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 /* Herramienta local de trabajo — tema claro único, sobrio tipo paper */
 :root{
   --bg:#f4f4f6; --card:#ffffff; --line:#e3e3e8; --lineM:#cfcfd8;
-  --ink:#1d1d2b; --soft:#6b6b7a; --mut:#9a9aa6;
+  --ink:#1d1d2b; --soft:#6b6b7a; --mut:#767683;
   --vino:#7D2342; --vinoD:#5e1a32; --vinoBg:#f7edf1;
   --ok:#0e7a4f; --okBg:#e9f7f0; --okBd:#b9e4cf;
   --warn:#a3610c; --warnBg:#fdf3e2; --warnBd:#f3d9a8;
@@ -639,6 +639,16 @@ table.t td.r,table.t th.r{text-align:right}
 .sb-nav svg, .sb-foot svg{ width:17px; height:17px; flex-shrink:0; }
 .sb-foot{ margin-top:auto; border-top:1px solid var(--line); padding-top:8px; }
 
+:focus-visible{ outline:2.5px solid var(--vino); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{ transition:none !important; animation:none !important; }
+}
+.pwbox{ position:relative; }
+.pwbox input{ width:100%; padding-right:42px; }
+.pwver{ position:absolute; right:4px; top:50%; transform:translateY(-50%);
+  background:none; border:0; cursor:pointer; font-size:15px; padding:7px 9px; color:var(--soft); border-radius:8px; }
+.pwver:hover{ color:var(--ink); }
+
 /* ── Teléfono: barra de navegación inferior ── */
 #main .pills:has([data-subrec]){ display:none; }
 #bottomnav{ display:none; }
@@ -658,6 +668,9 @@ table.t td.r,table.t th.r{text-align:right}
     margin-top:-16px; box-shadow:0 6px 14px rgba(125,35,66,.35); padding:0; min-width:0; }
   main{ padding-bottom:calc(86px + env(safe-area-inset-bottom,0px)) !important; }
   .row > .cabrec{ flex:1 1 100%; }
+  #perSelR{ font-size:15px; }
+  #main .grow:has(> #perSelR){ flex:1 1 100%; }
+  #main .row > [data-act="nuevoPer"]{ display:none; } /* en el teléfono vive en la barra de abajo */
   body.asistente #bottomnav .fab{ display:none; }
 }
 </style>
@@ -705,8 +718,8 @@ table.t td.r,table.t th.r{text-align:right}
     </div>
     <div class="card" id="loginPaso1">
       <label>Usuario</label><input id="lgU" autocomplete="username" autocapitalize="none">
-      <label style="margin-top:10px">Contraseña</label><input id="lgP" type="password" autocomplete="current-password">
-      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px"><input type="checkbox" id="lgR" checked style="width:auto"> Mantener la sesión abierta</label>
+      <label style="margin-top:10px">Contraseña</label><div class="pwbox"><input id="lgP" type="password" autocomplete="current-password"><button type="button" class="pwver" data-pw="lgP" aria-label="Mostrar u ocultar la contraseña" title="Mostrar / ocultar">👁</button></div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px"><input type="checkbox" id="lgR" checked style="width:auto;accent-color:var(--vino)"> Mantener la sesión abierta</label>
       <button class="btn full" style="margin-top:14px" data-act="lgEntrar">Entrar</button>
       <div id="gbtn" style="margin-top:12px;display:flex;justify-content:center"></div>
       <p class="muted" id="lgMsg" style="margin-top:10px;min-height:18px"></p>
@@ -715,8 +728,8 @@ table.t td.r,table.t th.r{text-align:right}
     <div class="card" id="loginPaso2" hidden>
       <h3>Crea tu contraseña definitiva</h3>
       <p class="muted" style="margin-top:4px">Tu contraseña temporal ya sirvió; define la tuya (mínimo 8, letras y números).</p>
-      <label style="margin-top:10px">Contraseña actual (la temporal)</label><input id="cpA" type="password" autocomplete="current-password">
-      <label style="margin-top:10px">Nueva</label><input id="cpN1" type="password" autocomplete="new-password">
+      <label style="margin-top:10px">Contraseña actual (la temporal)</label><div class="pwbox"><input id="cpA" type="password" autocomplete="current-password"><button type="button" class="pwver" data-pw="cpA" aria-label="Mostrar u ocultar la contraseña" title="Mostrar / ocultar">👁</button></div>
+      <label style="margin-top:10px">Nueva</label><div class="pwbox"><input id="cpN1" type="password" autocomplete="new-password"><button type="button" class="pwver" data-pw="cpN1" aria-label="Mostrar u ocultar la contraseña" title="Mostrar / ocultar">👁</button></div>
       <label style="margin-top:10px">Repetir nueva</label><input id="cpN2" type="password" autocomplete="new-password">
       <button class="btn full" style="margin-top:14px" data-act="lgCambiar">Guardar y entrar</button>
       <p class="muted" id="cpMsg" style="margin-top:10px;min-height:18px"></p>
@@ -1342,11 +1355,15 @@ function renderRecibos(){
     (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Pegar los montos asignados desde tu Excel" data-act="pegaAsig">📋 Asignados</button>'),
     (SOLO_LECTURA ? "" : '<button class="btn sm ghost" data-act="cfgRec">⚙</button>'),
   "</div>");
-  const fGen = S.cfg.fechaGeneral || S.cfg.fechaRecibo;
-  const fTxt = (fGen === S.cfg.fechaRecibo)
-    ? "Fecha del recibo: <b>"+esc(fechaLargaEs(S.cfg.fechaRecibo))+"</b>"
-    : "Fecha generales: <b>"+esc(fechaLargaEs(fGen))+"</b> · áreas: <b>"+esc(fechaLargaEs(S.cfg.fechaRecibo))+"</b>";
-  out.push('<p class="muted" style="margin:0 0 16px;font-size:12px">'+fTxt+' · Clave: <b>'+esc(clave||"—")+"</b> — el concepto y la muestra están en ⚙.</p>");
+  if(!pids.length){
+    out.push('<div class="banner info" style="margin:4px 0 16px"><b>Bienvenido.</b> Crea el período del mes con el botón <b>＋</b> y pega los montos asignados de tu Excel con <b>📋 Asignados</b>; de ahí salen los recibos generales e individuales.</div>');
+  } else {
+    const fGen = S.cfg.fechaGeneral || S.cfg.fechaRecibo;
+    const fTxt = (fGen === S.cfg.fechaRecibo)
+      ? "Fecha del recibo: <b>"+esc(fechaLargaEs(S.cfg.fechaRecibo))+"</b>"
+      : "Fecha generales: <b>"+esc(fechaLargaEs(fGen))+"</b> · áreas: <b>"+esc(fechaLargaEs(S.cfg.fechaRecibo))+"</b>";
+    out.push('<p class="muted" style="margin:0 0 16px;font-size:12px">'+fTxt+' · Clave: <b>'+esc(clave||"—")+"</b> — el concepto y la muestra están en ⚙.</p>");
+  }
   /* Subpestañas: Generales (entrega del total) | Individuales (distribución por dirección) */
   if(!SOLO_LECTURA) out.push('<div class="pills" style="margin:2px 0 12px">',
     '<button class="'+(ui.subRec!=="ind"?"on":"")+'" data-subrec="gen">1 · Generales</button>',
@@ -1460,7 +1477,7 @@ function renderRecibos(){
         sufsTodas.map(s => '<button class="ctl'+(ui.fRec.includes(s)?" si":"")+'" data-frec="'+esc(s)+'">'+(posArea(s)<99? posArea(s)+". ":"")+esc(s)+"</button>").join(""),
       "</div>",
     "</details>");
-    out.push('<p class="muted" style="margin:0 0 10px;font-size:12px">Se habilitan cuando la dirección cuadra; al guardar, Chrome sugiere solo el nombre del archivo.</p>');
+    out.push('<p class="muted" style="margin:0 0 10px;font-size:12px">Los botones de PDF se activan cuando la distribución cuadra con el monto asignado.</p>');
   }
   if(!sufsPer.length){
     out.push('<div class="banner info">Crea el mes con <b>＋ Período</b> y pega los montos con <b>📋 Asignados</b>; aquí sale un PDF por dirección, solo con el personal que tiene monto.</div>');
@@ -1482,7 +1499,7 @@ function renderRecibos(){
           '<button class="btn sm sec" data-act="capManual" data-suf="'+esc(suf)+'">✍ Capturarlos yo</button>'+
           '<button class="btn sm wa grow" data-act="waSol" data-suf="'+esc(suf)+'">💬 Pedir distribución</button>'+
           '<button class="btn sm sec" title="Mensaje + plantilla Excel pre-llenada" data-act="plantillaWA" data-suf="'+esc(suf)+'">📎</button>'+
-          '<button class="btn sm sec grow" data-act="waRem" data-suf="'+esc(suf)+'">💬 Recordar que me la mande</button>'+
+          '<button class="btn sm sec" title="Recordarle que me mande la distribución" data-act="waRem" data-suf="'+esc(suf)+'">💬 Recordar</button>'+
         "</div>"),
         '<div class="row" style="margin-top:7px;gap:16px;flex-wrap:wrap">',
           '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:'+(ar.entregado?"var(--ok)":"var(--soft)")+'" title="Ya le entregué sus GE en efectivo"><input type="checkbox" data-entok="'+esc(suf)+'" '+(ar.entregado?"checked":"")+' style="width:auto;accent-color:var(--ok)"> 💵 GE entregado</label>',
@@ -3387,9 +3404,14 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
+  if(t.dataset.pw){
+    const inp = document.getElementById(t.dataset.pw);
+    if(inp){ inp.type = inp.type === "password" ? "text" : "password"; inp.focus(); }
+    return;
+  }
   if(t.dataset.sbnav){
     const v = t.dataset.sbnav;
     if(v === "gen"){ tab = "recibos"; ui.subRec = "gen"; }
@@ -4003,6 +4025,8 @@ function pillMsg(txt, lento){
   if(!el){
     el = document.createElement("div");
     el.id = "pill";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
     el.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink,#23232B);color:#fff;padding:8px 16px;border-radius:99px;font-size:12.5px;font-weight:600;z-index:95;box-shadow:0 4px 14px rgba(0,0,0,.25);transition:opacity .3s;max-width:86vw;text-align:center;pointer-events:none";
     document.body.appendChild(el);
   }

@@ -617,10 +617,46 @@ table.t td.r,table.t th.r{text-align:right}
   .recibo:last-child{page-break-after:auto}
 }
 @page{size:letter; margin:0}
+/* ── Escritorio: menú lateral (la barra vino queda para el teléfono) ── */
+#sidebar{ display:none; }
+@media(min-width:900px){
+  body{ display:flex; align-items:stretch; }
+  #sidebar{ display:flex; flex-direction:column; width:246px; flex-shrink:0;
+    background:var(--card); border-right:1px solid var(--line);
+    padding:18px 13px 14px; position:sticky; top:0; height:100vh; }
+  .appcol{ flex:1; min-width:0; }
+  .appcol > header.app, .appcol > #tabs{ display:none !important; }
+  #main .pills:has([data-subrec]){ display:none; }
+}
+.sb-brand{ display:flex; gap:10px; align-items:center; padding:2px 5px 12px; border-bottom:1px solid var(--line); margin-bottom:14px; }
+.sb-lite{ font-size:9px; letter-spacing:.2em; border:1.5px solid var(--vino); color:var(--vino); border-radius:99px; padding:.2em .5em .16em .62em; font-weight:600; }
+.sb-quien{ font-size:11.5px; color:var(--mut); margin-top:2px; }
+.sb-nav{ display:flex; flex-direction:column; gap:2px; }
+.sb-nav button, .sb-foot button{ display:flex; gap:10px; align-items:center; width:100%; text-align:left;
+  background:none; border:0; border-radius:10px; padding:10px 11px;
+  font-family:inherit; font-size:13.5px; font-weight:600; color:var(--ink); cursor:pointer; }
+.sb-nav button:hover, .sb-foot button:hover{ background:var(--bg); }
+.sb-nav button.on{ background:var(--vinoBg); color:var(--vino); }
+.sb-nav svg, .sb-foot svg{ width:17px; height:17px; flex-shrink:0; }
+.sb-foot{ margin-top:auto; border-top:1px solid var(--line); padding-top:8px; }
 </style>
 </head>
 <body>
 
+<aside id="sidebar">
+  <div class="sb-brand">
+    <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><rect x="2.5" y="3" width="19" height="4.6" rx="2.3" fill="var(--vino)"/><rect x="2.5" y="10.4" width="4.6" height="10.6" rx="2.3" fill="var(--vino)"/><rect x="9.7" y="10.4" width="4.6" height="10.6" rx="2.3" fill="var(--vino)"/><rect x="16.9" y="10.4" width="4.6" height="10.6" rx="2.3" fill="var(--vino)"/></svg>
+    <div>
+      <div style="display:flex;align-items:center;gap:7px;font-weight:700;font-size:16px;letter-spacing:.02em">INCENTIFY <span class="sb-lite">LITE</span></div>
+      <div class="sb-quien" id="quienSb"></div>
+    </div>
+  </div>
+  <div id="sbDyn" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+  <div class="sb-foot">
+    <button data-act="salir" title="Cerrar sesión"><svg viewBox="0 0 24 24"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Cerrar sesión</button>
+  </div>
+</aside>
+<div class="appcol">
 <header class="app" style="position:relative;display:flex;align-items:center;gap:13px">
   <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><rect x="2.5" y="3" width="19" height="4.6" rx="2.3" fill="#fff"/><rect x="2.5" y="10.4" width="4.6" height="10.6" rx="2.3" fill="#fff"/><rect x="9.7" y="10.4" width="4.6" height="10.6" rx="2.3" fill="#fff"/><rect x="16.9" y="10.4" width="4.6" height="10.6" rx="2.3" fill="#fff"/></svg>
   <div>
@@ -636,6 +672,7 @@ table.t td.r,table.t th.r{text-align:right}
 
 <nav class="tabs" id="tabs"></nav>
 <main id="main"></main>
+</div>
 <div id="printArea"></div>
 <div id="modalRoot"></div>
 <div id="login" style="position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px">
@@ -1100,6 +1137,25 @@ const TABS = [["recibos","Administración"],["analitica","Analítica"],["config"
 let tab = "recibos";
 let ui = { buscar:"", perSel:"", areaSel:"", verArea:null, msgTipo:"sol", encEdit:null, fArea:"", areaPad:"", prevAbierta:false, prevSuf:"", subRec:"gen", fRec:[], fAbierto:false, cfgSec:"recibo" };
 
+function pintaSidebar(){
+  const dyn = $("#sbDyn"); if(!dyn) return;
+  const q = $("#quienSb"); if(q) q.textContent = SES.user ? (SES.user.nombre || SES.user.usuario) : "";
+  const act = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : (tab === "analitica" ? "ana" : "cfg");
+  const IC = {
+    gen: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+    ind: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 19c.6-3 2.7-4.6 5.2-4.6s4.6 1.6 5.2 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M15.5 9.5h5M15.5 13h5M17.5 16.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+    ana: '<svg viewBox="0 0 24 24"><path d="M5 19V10M10 19V5M15 19v-7M20 19V8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>',
+    cfg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3 18 18M18 6l-1.7 1.7M7.7 16.3 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>'
+  };
+  const items = SOLO_LECTURA
+    ? [["ind", "Individuales"]]
+    : [["gen", "Generales"], ["ind", "Individuales"], ["ana", "Analítica"], ["cfg", "Configuración"]];
+  dyn.innerHTML =
+    (SOLO_LECTURA ? "" : '<button class="btn full" style="margin:2px 2px 14px" data-act="nuevoPer">＋ Período</button>') +
+    '<nav class="sb-nav">' + items.map(([id, l]) =>
+      '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + IC[id] + "<span>" + l + "</span></button>").join("") + "</nav>" +
+    (SOLO_LECTURA ? "" : '<div class="sb-nav" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><button data-act="deshacer" title="Deshacer el último cambio"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Deshacer</span></button></div>');
+}
 function renderTabs(){
   const lista = SOLO_LECTURA ? TABS.filter(([id]) => id === "recibos") : TABS;
   $("#tabs").innerHTML = lista.map(([id,l]) =>
@@ -1108,6 +1164,7 @@ function renderTabs(){
 function render(){
   if(SOLO_LECTURA){ tab = "recibos"; ui.subRec = "ind"; }
   renderTabs();
+  pintaSidebar();
   const m = $("#main");
   if(wiz){ m.innerHTML = renderWizard(); afterWizardRender(); return; }
   if(tab==="analitica") m.innerHTML = renderAnalitica();
@@ -3297,9 +3354,17 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
+  if(t.dataset.sbnav){
+    const v = t.dataset.sbnav;
+    if(v === "gen"){ tab = "recibos"; ui.subRec = "gen"; }
+    else if(v === "ind"){ tab = "recibos"; ui.subRec = "ind"; }
+    else if(v === "ana"){ tab = "analitica"; }
+    else { tab = "config"; }
+    wiz = null; render(); window.scrollTo(0, 0); return;
+  }
   if(t.dataset.cfgsec){ ui.cfgSec = t.dataset.cfgsec; render(); window.scrollTo(0,0); return; }
   if(t.dataset.subrec){ ui.subRec = t.dataset.subrec; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.geq !== undefined){
@@ -3994,6 +4059,7 @@ function prepararGoogle(){
   }catch(e){}
 }
 function aplicarRol(){
+  document.body.classList.toggle("asistente", SOLO_LECTURA);
   const bu = $("#btnUndo"); if(bu) bu.style.display = SOLO_LECTURA ? "none" : "";
   if(SOLO_LECTURA){ tab = "recibos"; ui.subRec = "ind"; }
 }

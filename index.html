@@ -2511,6 +2511,48 @@ function renderAnalitica(){
     out.push("</tbody></table></div>");
     out.push('<p class="muted" style="margin-top:8px;font-size:12px">Columnas = clave del mes (mes+año). Cifras en pesos, sin centavos.</p>');
   }
+  /* ── Asignado por EMPLEADO: tabla filtrable e ordenable, como en Excel ── */
+  const filasEmp = [];
+  for(const e2 of S.padron){
+    const vals = ult.map(p => { const ar = (S.periodos[p].areas||{})[e2.area]; if(!ar) return 0; let t = 0; for(const r of (ar.rows||[])) if(r.empId===e2.id) t += (+r.monto||0); return Math.round(t*100)/100; });
+    const tot = Math.round(vals.reduce((a,b)=>a+b,0)*100)/100;
+    if(tot>0) filasEmp.push({e:e2, vals, tot});
+  }
+  if(filasEmp.length){
+    const fmtE = n => n ? new Intl.NumberFormat("es-MX",{maximumFractionDigits:0}).format(n) : "—";
+    const sk = (ui.empSort && ui.empSort.k) || "base", sd = (ui.empSort && ui.empSort.d) || 1;
+    const fd = ui.empDir || "";
+    const toksE = normTxt(ui.empQ||"").split(" ").filter(Boolean);
+    let lista = fd ? filasEmp.filter(f => f.e.area===fd) : filasEmp.slice();
+    const cmpE = {
+      base:(a,b)=> (posArea(a.e.area)-posArea(b.e.area)) || ((+a.e.orden||0)-(+b.e.orden||0)),
+      id:(a,b)=> a.e.id.localeCompare(b.e.id),
+      nombre:(a,b)=> a.e.nombre.localeCompare(b.e.nombre),
+      area:(a,b)=> (posArea(a.e.area)-posArea(b.e.area)) || a.e.area.localeCompare(b.e.area),
+      tot:(a,b)=> a.tot-b.tot
+    };
+    const fns = cmpE[sk] || ((a,b)=> (a.vals[ult.indexOf(sk)]||0)-(b.vals[ult.indexOf(sk)]||0));
+    lista.sort((a,b)=> sd * fns(a,b));
+    const dirsEmp = Array.from(new Set(filasEmp.map(f=>f.e.area))).sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
+    const flecha = k => sk===k ? (sd===1 ? " ▲" : " ▼") : "";
+    const thb = (k, txt, num) => '<th'+(num?' class="r"':'')+'><button style="all:unset;cursor:pointer;font:inherit;color:inherit" title="Ordenar por esta columna" data-empsort="'+k+'">'+txt+flecha(k)+"</button></th>";
+    let nVisE = 0;
+    const cuerpoE = lista.map(f => {
+      const nom = normTxt(f.e.id+" "+f.e.nombre);
+      const visto = !toksE.length || toksE.every(t2 => nom.includes(t2));
+      if(visto) nVisE++;
+      return '<tr data-empfila data-empnom="'+esc(nom)+'"'+(visto?"":' style="display:none"')+'><td class="num" style="white-space:nowrap"><b>'+esc(f.e.id)+"</b></td><td>"+esc(f.e.nombre)+(f.e.hist?' <span class="tag" style="font-size:10px">HISTÓRICO</span>':"")+'</td><td><b>'+esc(f.e.area)+"</b></td>"+
+        f.vals.map(v=>'<td class="r num">'+fmtE(v)+"</td>").join("")+'<td class="r num"><b>'+fmtE(f.tot)+"</b></td></tr>";
+    }).join("");
+    out.push('<div class="section-t" style="margin-top:18px">Asignado por empleado</div>');
+    out.push('<div class="row" style="gap:8px;margin-bottom:8px;align-items:center">'+
+      '<div class="grow" style="min-width:160px"><input id="empQ" placeholder="🔍 Nombre o ID…" autocomplete="off" value="'+esc(ui.empQ||"")+'"></div>'+
+      '<select data-empdir style="width:auto;min-width:150px"><option value="">Todas las direcciones</option>'+dirsEmp.map(x=>'<option value="'+esc(x)+'"'+(fd===x?" selected":"")+'>'+esc(x)+" — "+esc(nombreArea(x))+"</option>").join("")+"</select>"+
+      '<span class="muted num" id="empN" style="flex-shrink:0">'+nVisE+" de "+filasEmp.length+"</span></div>");
+    out.push('<div class="banner info" id="empVacio" style="display:'+(nVisE?"none":"")+'">Nadie coincide con esa búsqueda.</div>');
+    out.push('<div class="tblwrap"><table class="t"><thead><tr>'+thb("id","ID")+thb("nombre","Nombre")+thb("area","Dirección")+ult.map(p=>thb(p, esc(claveDe(p)), 1)).join("")+thb("tot","Total",1)+"</tr></thead><tbody>"+cuerpoE+"</tbody></table></div>");
+    out.push('<p class="muted" style="margin-top:8px;font-size:12px">Toca un encabezado para ordenar (otra vez, invierte); el buscador y el filtro de dirección se combinan. Cifras en pesos, sin centavos.</p>');
+  }
   return out.join("");
 }
 
@@ -3724,7 +3766,7 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper],[data-empsort]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
   if(t.dataset.pw){
@@ -4071,6 +4113,11 @@ document.addEventListener("click", ev => {
     const sfA = t.dataset.aeq, arA = (S.periodos[ui.perSel]||{areas:{}}).areas[sfA];
     if(arA){ arA.asignado = Math.round(sumRows(arA)*100)/100; save(); const y = window.scrollY; render(); window.scrollTo(0,y); pillMsg("\u2713 Asignado de "+sfA+" = \u03a3 de sus recibos"); }
   }
+  else if(t.dataset.empsort !== undefined){
+    const k = t.dataset.empsort, cur = ui.empSort || {};
+    ui.empSort = { k, d: (cur.k===k ? -(cur.d||1) : ((k==="tot" || /^\d{4}-\d{2}$/.test(k)) ? -1 : 1)) };
+    const y = window.scrollY; render(); window.scrollTo(0,y);
+  }
   else if(t.dataset.verper !== undefined){ ui.perSel = t.dataset.verper; tab = "recibos"; ui.subRec = "ind"; ui.genEdit = false; render(); window.scrollTo(0,0); }
   else if(act==="imprimir") imprimirRecibos();
   else if(act==="pdfArea"){
@@ -4269,6 +4316,7 @@ document.addEventListener("change", ev => {
     if(!e || e.area !== m.fa){ m.empId = ""; m.status = "man"; m.score = 0; }
     const y = window.scrollY; render(); window.scrollTo(0,y);
   }
+  else if(t.dataset.empdir !== undefined){ ui.empDir = t.value; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.fdirh !== undefined){ wiz.fDirH = t.value; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.asig !== undefined){
     const suf = t.dataset.asig, pid = ui.perSel;
@@ -4345,6 +4393,20 @@ document.addEventListener("input", ev => {
     return;
   }
   if(dm.pega !== undefined){ pegaActualizaTotal(); return; }
+  if(ev.target.id==="empQ"){
+    ui.empQ = ev.target.value;
+    const toks = normTxt(ev.target.value).split(" ").filter(Boolean);
+    const filas2 = document.querySelectorAll("[data-empfila]");
+    let nVis = 0;
+    filas2.forEach(f => {
+      const hay = !toks.length || toks.every(t => (f.dataset.empnom||"").includes(t));
+      f.style.display = hay ? "" : "none";
+      if(hay) nVis++;
+    });
+    const nEl = $("#empN"); if(nEl) nEl.textContent = nVis+" de "+filas2.length;
+    const vEl = $("#empVacio"); if(vEl) vEl.style.display = nVis ? "none" : "";
+    return;
+  }
   if(ev.target.id==="ppQ"){
     const toks = normTxt(ev.target.value).split(" ").filter(Boolean);
     const filas2 = document.querySelectorAll("[data-ppfila]");

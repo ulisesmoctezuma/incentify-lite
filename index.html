@@ -1462,6 +1462,20 @@ function renderRecibos(){
       const lbl = e
         ? '<div class="muted" style="font-size:11px;margin:7px 0 3px">'+(posArea(e.area)<99? posArea(e.area)+". ":"")+esc(e.area)+" — "+esc(nombreArea(e.area))+(nEx>1? ' · fila extra':'')+"</div>"
         : '<div style="margin-top:7px"></div>';
+      if(!ui.genEdit){
+        /* Lectura: nada que tocar, nada que borrar por accidente */
+        const estadoV = !e
+          ? '<span class="tag warn" style="flex-shrink:0">sin persona</span>'
+          : (cuadraG
+              ? '<span class="tag ok" style="flex-shrink:0" title="Su dirección cuadra con el asignado">✓</span>'
+              : (asig > 0 ? '<span class="tag warn" style="flex-shrink:0" title="La suma de su dirección ('+fmt$(sumaArea[e.area]||0)+') difiere del asignado ('+fmt$(asig)+')">difiere</span>' : ""));
+        return [lbl,
+          '<div class="row" style="gap:8px;flex-wrap:nowrap;align-items:center;min-height:33px">',
+            '<div class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(e ? '<b>'+esc(e.id)+'</b> · '+esc(e.nombre) : '<span class="muted">(fila sin persona — ábrela con ✎ Editar)</span>')+'</div>',
+            estadoV,
+            '<span class="num" style="font-weight:700;flex-shrink:0">'+fmt$(+g.monto||0)+"</span>",
+          "</div>"].join("");
+      }
       const estado = !e
         ? '<span class="tag warn" style="flex-shrink:0">elige persona</span>'
         : (cuadraG
@@ -1487,15 +1501,20 @@ function renderRecibos(){
                 : (nOK && !nSin ? '<span class="tag ok">✓ todos cuadran</span>' : ""))+
         "</div>"
       : "";
-    out.push('<div class="card" style="padding:12px">', resumen, filasG || '<p class="muted">Sin filas aún.</p>',
-      '<div class="row" style="margin-top:10px">',
-        '<button class="btn sm ghost" data-act="genAdd">+ Agregar fila</button>',
-        '<button class="btn sm ghost" data-act="genReseed">↻ Desde asignados</button>',
-        '<button class="btn sm ghost" title="Ver cómo salen" data-act="genVer" '+(nOK?"":"disabled")+'>👁<span class="soloesc"> Ver</span></button>',
-        '<button class="btn sm ghost" title="Un PDF por director" data-act="genInd" '+(nOK?"":"disabled")+'>👥<span class="soloesc"> Por director</span></button>',
-        '<button class="btn sm ghost" title="Imprimir" data-act="genPdf" '+(nOK?"":"disabled")+'>🖨<span class="soloesc"> Imprimir</span></button>',
-        '<button class="btn sm grow" data-act="genLote" '+(nOK?"":"disabled")+'>⬇ PDF en lote ('+nOK+")</button>",
-      "</div>",
+    out.push('<div class="card" style="padding:12px">', resumen, filasG || '<p class="muted">Sin filas aún. Ábrelas con ✎ Editar.</p>',
+      ui.genEdit
+        ? '<div class="row" style="margin-top:10px">'+
+            '<button class="btn sm ghost" data-act="genAdd">+ Agregar fila</button>'+
+            '<button class="btn sm ghost" title="Rellenar una fila por dirección con su monto asignado" data-act="genReseed">↻ Desde asignados</button>'+
+            '<button class="btn sm grow" data-act="genListo">✓ Listo</button>'+
+          "</div>"
+        : '<div class="row" style="margin-top:10px">'+
+            '<button class="btn sm sec" title="Cambiar personas, montos o filas" data-act="genEditar">✎ Editar</button>'+
+            '<button class="btn sm ghost" title="Ver cómo salen" data-act="genVer" '+(nOK?"":"disabled")+'>👁<span class="soloesc"> Ver</span></button>'+
+            '<button class="btn sm ghost" title="Un PDF por director" data-act="genInd" '+(nOK?"":"disabled")+'>👥<span class="soloesc"> Por director</span></button>'+
+            '<button class="btn sm ghost" title="Imprimir" data-act="genPdf" '+(nOK?"":"disabled")+'>🖨<span class="soloesc"> Imprimir</span></button>'+
+            '<button class="btn sm grow" data-act="genLote" '+(nOK?"":"disabled")+'>⬇ PDF en lote ('+nOK+")</button>"+
+          "</div>",
     "</div>");
   }
   } else {
@@ -3653,6 +3672,8 @@ document.addEventListener("click", ev => {
     if(!per.generales.length){ alert("Primero captura los montos asignados del período."); delete per.generales; return; }
     save(); render();
   }
+  else if(act==="genEditar"){ ui.genEdit = true; const y = window.scrollY; render(); window.scrollTo(0, y); }
+  else if(act==="genListo"){ ui.genEdit = false; const y = window.scrollY; render(); window.scrollTo(0, y); }
   else if(act==="genAdd"){
     const per = S.periodos[ui.perSel]; if(!per) return;
     if(!per.generales) per.generales = [];
@@ -3992,7 +4013,7 @@ document.addEventListener("change", ev => {
     const ar = S.periodos[ui.perSel].areas[t.dataset.suf];
     ar.rows[+t.dataset.rowm].monto = parseMonto(t.value); save();
   }
-  else if(t.id==="perSel" || t.id==="perSelR" || t.id==="perSelX" || t.id==="perSelC"){ ui.perSel = t.value; render(); }
+  else if(t.id==="perSel" || t.id==="perSelR" || t.id==="perSelX" || t.id==="perSelC"){ ui.perSel = t.value; ui.genEdit = false; render(); }
   else if(t.id==="claveR"){ if(S.periodos[ui.perSel]){ S.periodos[ui.perSel].clave = t.value.trim(); save(); const y=window.scrollY; render(); window.scrollTo(0,y); } }
   else if(t.id==="anArea"){ const i = $("#anId"); if(i) i.value = nextIdArea(t.value); }
   else if(t.id==="areaPad"){ ui.areaPad = t.value; render(); }

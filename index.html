@@ -551,7 +551,7 @@ main{
 /* Tablas */
 .tblwrap{overflow-x:auto; border:1px solid var(--line); border-radius:11px; background:#fff}
 .soloesc{display:none}
-@media(min-width:900px){ .soloesc{display:inline} }
+@media (min-width:900px) and (pointer:fine){ .soloesc{display:inline} }
 .deslizaAviso{display:none; font-size:11px; color:var(--mut); margin:4px 2px 4px; }
 @media(max-width:899.98px){ .tblwrap.desliza + .deslizaAviso, .deslizaAviso.ver{ display:block } }
 table.t{border-collapse:collapse; width:100%; min-width:420px; font-size:13px}
@@ -623,7 +623,8 @@ table.t td.r,table.t th.r{text-align:right}
 @page{size:letter; margin:0}
 /* ── Escritorio: menú lateral (la barra vino queda para el teléfono) ── */
 #sidebar{ display:none; }
-@media(min-width:900px){
+/* Escritorio = pantalla ancha Y puntero de ratón: un teléfono en "versión de escritorio" sigue siendo táctil y conserva la barra inferior */
+@media (min-width:900px) and (pointer:fine){
   body{ display:flex; align-items:stretch; }
   #sidebar{ display:flex; flex-direction:column; width:246px; flex-shrink:0;
     background:var(--card); border-right:1px solid var(--line);
@@ -656,7 +657,7 @@ table.t td.r,table.t th.r{text-align:right}
 /* ── Teléfono: barra de navegación inferior ── */
 #main .pills:has([data-subrec]){ display:none; }
 #bottomnav{ display:none; }
-@media(max-width:899.98px){
+@media (max-width:899.98px), (pointer:coarse){
   #tabs{ display:none; }
   #bottomnav{ position:fixed; left:0; right:0; bottom:0; z-index:40;
     display:flex; align-items:flex-end; justify-content:space-around;

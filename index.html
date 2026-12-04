@@ -1593,8 +1593,15 @@ function renderRecibos(){
     const dif = Math.round(((+ar.asignado||0) - sumRows(ar))*100)/100;
     const cuadra = nRec>0 && (+ar.asignado||0)>0 && Math.abs(dif)<0.005;
     if(cuadra) totalListos += nRec;
-    const st = cuadra ? '<span class="tag ok">✓ cuadra</span>'
-      : (!(+ar.asignado) ? '<span class="tag warn">falta asignado</span>' : '<span class="tag err">dif. '+fmt$(dif)+"</span>");
+    const sR = Math.round(sumRows(ar)*100)/100;
+    const st = cuadra ? '<span class="tag ok">\u2713 cuadra</span>'
+      : (!(+ar.asignado)
+          ? (sR>0 && !SOLO_LECTURA
+              ? '<button class="tag warn" style="cursor:pointer" title="Sus recibos suman '+fmt$(sR)+' pero el asignado est\u00e1 vac\u00edo: un toque y asignado = \u03a3 de sus recibos" data-aeq="'+esc(suf)+'">falta asignado \u00b7 \u2260 igualar a '+fmt$(sR)+'</button>'
+              : '<span class="tag warn">falta asignado</span>')
+          : (sR>0 && !SOLO_LECTURA
+              ? '<button class="tag err" style="cursor:pointer" title="Asignado '+fmt$(+ar.asignado||0)+' vs recibos '+fmt$(sR)+': un toque para igualar el asignado a la \u03a3" data-aeq="'+esc(suf)+'">dif. '+fmt$(dif)+' \u00b7 \u2260 igualar</button>'
+              : '<span class="tag err">dif. '+fmt$(dif)+"</span>"));
     const compl = !!(ar.entregado && ar.envOk && ar.firmado);
     out.push('<div class="card" style="padding:12px'+(compl?";background:var(--okBg)":"")+'"'+(compl?' title="✓ completa: entregado, enviado y firmado"':"")+'>',
       '<div class="row">',
@@ -2466,10 +2473,18 @@ function renderAnalitica(){
   out.push('<div class="tblwrap"><table class="t"><thead><tr><th>Período</th><th class="r">Asignado</th><th class="r">Distribuido</th><th class="r">Cuadran</th><th class="r">📤</th><th class="r">✍</th></tr></thead><tbody>');
   for(const r of resume.slice().reverse()){
     const pct = Math.round(r.asig ? (100*r.dist/r.asig) : 0);
+    let celdaCuadran = r.comp+"/"+r.n;
+    if(r.comp < r.n){
+      const perX = S.periodos[r.pid];
+      const esMala = x => { const a = perX.areas[x]; if(!a) return false; const has = (+a.asignado||0)>0 || (a.rows||[]).length; if(!has) return false; const nn = (a.rows||[]).filter(rr=>+rr.monto>0).length; return !(nn>0 && (+a.asignado||0)>0 && Math.abs((+a.asignado||0)-sumRows(a))<0.005); };
+      const malas = Object.keys(perX.areas||{}).filter(esMala).sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
+      const txt = malas.map(x=>{ const a = perX.areas[x]; const nn = (a.rows||[]).filter(rr=>+rr.monto>0).length; const d = Math.round((((+a.asignado)||0)-sumRows(a))*100)/100; return x+": "+(!(+a.asignado)? "falta asignado" : (!nn ? "sin recibos" : "dif. "+fmt$(d))); }).join(" \u00b7 ");
+      celdaCuadran = '<button class="tag warn" style="cursor:pointer" title="'+esc(txt)+' \u2014 toca para ir a Individuales de ese mes" data-verper="'+esc(r.pid)+'">'+r.comp+"/"+r.n+"</button>";
+    }
     out.push('<tr><td><b>'+esc(r.label)+'</b><div style="height:5px;border-radius:3px;background:var(--line);margin-top:4px;max-width:160px"><div style="height:5px;border-radius:3px;background:var(--vino);width:'+Math.round(100*r.asig/maxAsig)+'%"></div></div></td>'+
       '<td class="r num">'+fmt$(r.asig)+'</td>'+
       '<td class="r num">'+fmt$(r.dist)+(r.asig? ' <span class="muted">('+pct+'%)</span>':'')+'</td>'+
-      '<td class="r num">'+r.comp+"/"+r.n+'</td><td class="r num">'+r.env+"/"+r.n+'</td><td class="r num">'+r.fir+"/"+r.n+"</td></tr>");
+      '<td class="r num">'+celdaCuadran+'</td><td class="r num">'+r.env+"/"+r.n+'</td><td class="r num">'+r.fir+"/"+r.n+"</td></tr>");
   }
   const tAsig = resume.reduce((a,r)=>a+r.asig,0), tDist = resume.reduce((a,r)=>a+r.dist,0);
   out.push('<tr><td><b>Total ('+resume.length+' períodos)</b></td><td class="r num"><b>'+fmt$(tAsig)+'</b></td><td class="r num"><b>'+fmt$(tDist)+'</b></td><td colspan="3"></td></tr>');
@@ -3026,6 +3041,17 @@ function renderWizHist3(){
   const porSufV = {};
   for(const m of act){ porSufV[m.fa] = porSufV[m.fa] || {n:0, suma:0}; porSufV[m.fa].n++; porSufV[m.fa].suma += m.src.monto; }
   const sufs = Object.keys(porSufV).sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
+  let previas = "";
+  const perEx = S.periodos[wiz.pidH];
+  if(perEx && perEx.areas){
+    const fuera = Object.keys(perEx.areas).filter(s2 => !porSufV[s2] && ((perEx.areas[s2].rows||[]).length || (+perEx.areas[s2].asignado||0)>0))
+      .sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
+    if(fuera.length){
+      previas = '<div class="banner info" style="margin-bottom:10px"><b>'+esc(perLabel(wiz.pidH))+' ya existe en el sistema.</b> Las direcciones del archivo se reemplazan; estas ya ten\u00edan algo capturado y <b>no vienen en el archivo</b>, as\u00ed que se quedan tal cual: '+
+        fuera.map(s2=>{ const a2 = perEx.areas[s2]; const sr = Math.round(sumRows(a2)*100)/100; const asg = +a2.asignado||0; return "<b>"+esc(s2)+"</b> ("+(a2.rows||[]).length+" recibo(s) \u00b7 \u03a3 "+fmt$(sr)+(asg? " \u00b7 asignado "+fmt$(asg) : " \u00b7 sin asignado")+")"; }).join(", ")+
+        '. Si alguna deber\u00eda venir en el archivo, revisa que sus ID traigan el sufijo (ej. 001-'+esc(fuera[0])+').</div>';
+    }
+  }
   const selEmpH = (mi) => {
     const m = M[mi];
     return ['<div class="grid2" style="margin-top:7px">',
@@ -3073,6 +3099,7 @@ function renderWizHist3(){
       '<select data-fdirh style="width:auto;min-width:170px;margin-left:auto"><option value="">Todas las direcciones ('+sufs.length+')</option>'+sufs.map(s2=>'<option value="'+esc(s2)+'"'+(fD===s2?" selected":"")+'>'+esc(s2)+" \u2014 "+esc(nombreArea(s2))+"</option>").join("")+"</select>",
     "</div>",
     ((fH||fD) ? '<div class="banner info" style="margin-bottom:10px">Viendo solo <b>'+((fH ? ({auto:"las que coinciden",sug:"las sugeridas por confirmar",alta:"las altas hist\u00f3ricas",pend:"las filas por decidir",dup:"las filas repetidas",om:"las omitidas"})[fH] : "todas")+(fD? (fH?" de ":"la direcci\u00f3n ")+fD : ""))+'</b> \u2014 toca el chip otra vez (o elige \u201cTodas las direcciones\u201d) para ver todo.</div>' : ""),
+    previas,
     '<div class="tblwrap" style="margin-bottom:10px"><table class="t"><thead><tr><th>Direcci\u00f3n</th><th class="r">Personas</th><th class="r">\u03a3 (ser\u00e1 el asignado)</th></tr></thead><tbody>'+
       sufs.map(s2=>"<tr><td><b>"+esc(s2)+"</b> "+esc(nombreArea(s2))+"</td><td class='r num'>"+porSufV[s2].n+"</td><td class='r num'>"+fmt$(porSufV[s2].suma)+"</td></tr>").join("")+
     "</tbody></table></div>",
@@ -3695,7 +3722,7 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
   if(t.dataset.pw){
@@ -4038,6 +4065,11 @@ document.addEventListener("click", ev => {
   else if(t.dataset.homitundo !== undefined){ wiz.matches[+t.dataset.homitundo].omitir = false; render(); }
   else if(t.dataset.fh !== undefined){ wiz.fH = (wiz.fH===t.dataset.fh ? "" : t.dataset.fh); const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.fw !== undefined){ wiz.fW = (wiz.fW===t.dataset.fw ? "" : t.dataset.fw); const y = window.scrollY; render(); window.scrollTo(0,y); }
+  else if(t.dataset.aeq !== undefined){
+    const sfA = t.dataset.aeq, arA = (S.periodos[ui.perSel]||{areas:{}}).areas[sfA];
+    if(arA){ arA.asignado = Math.round(sumRows(arA)*100)/100; save(); const y = window.scrollY; render(); window.scrollTo(0,y); pillMsg("\u2713 Asignado de "+sfA+" = \u03a3 de sus recibos"); }
+  }
+  else if(t.dataset.verper !== undefined){ ui.perSel = t.dataset.verper; tab = "recibos"; ui.subRec = "ind"; ui.genEdit = false; render(); window.scrollTo(0,0); }
   else if(act==="imprimir") imprimirRecibos();
   else if(act==="pdfArea"){
     const sufI = t.dataset.suf;

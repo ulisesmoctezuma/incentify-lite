@@ -854,7 +854,8 @@ const OLD_MSG_SOL5 = "{saludo}, me ayudas con la distribución de *GE del mes de
 const OLD_MSG_SOL4 = "{saludo}, me ayudas con la distribución de *GE del mes de {mes}*, por un total de {monto}, gracias!";
 const OLD_MSG_SOL3 = "{saludo}, te comparto la plantilla para la distribución de *GE de {mes}*. Monto a distribuir: {monto}. Solo captura los montos y mándamela por aquí, ¡gracias!";
 const DEF_MSG_REC = "{saludo}, te envío tus recibos de *GE de {mes}*.";
-const DEF_MSG_REC1 = "{saludo}, te mando el recibo de *GE de {mes}*.";
+const DEF_MSG_REC1 = "{saludo}, te mando el recibo de {nombre} — *GE de {mes}*.";
+const OLD_MSG_REC1 = "{saludo}, te mando el recibo de *GE de {mes}*.";
 const OLD_MSG_SOL = "Hola {encargado}, buen día. Te comparto la plantilla para la distribución de incentivos de {area} del período {periodo}. El monto a distribuir es {monto}. Los nombres ya vienen cargados: solo captura el monto de cada colaborador y mándamela por este medio, por favor. ¡Gracias!";
 const OLD_MSG_REC = "Hola {encargado}, buen día. Ya quedaron listos los recibos de incentivos de {area} del período {periodo}. Te los mando enseguida para recabar las firmas del personal. ¡Gracias!";
 const DEF_MSG_REM = "{saludo}, tengo pendiente que me mandes la comprobación de *GE del mes de {mes}*, gracias!";
@@ -928,7 +929,7 @@ function load(){
   const defsMsg = { msgSol:[DEF_MSG_SOL,OLD_MSG_SOL,OLD_MSG_SOL2,OLD_MSG_SOL3,OLD_MSG_SOL4,OLD_MSG_SOL5],
                     msgRec:[DEF_MSG_REC,OLD_MSG_REC,OLD_MSG_REC2],
                     msgRem:[DEF_MSG_REM,OLD_MSG_REM2,OLD_MSG_REM3],
-                    msgRec1:[DEF_MSG_REC1] };
+                    msgRec1:[DEF_MSG_REC1,OLD_MSG_REC1] };
   for(const k of Object.keys(defsMsg)){
     const c = cuerpoMsg(S.cfg[k]);
     if(!S.cfg[k] || defsMsg[k].slice(1).some(v => cuerpoMsg(v)===c)) S.cfg[k] = defsMsg[k][0];
@@ -1056,8 +1057,10 @@ function buildMsg(suf, pid, tipoFijo, empId){
   const c = S.catalogo[suf]||{};
   const ar = (S.periodos[pid] && S.periodos[pid].areas && S.periodos[pid].areas[suf]) || {};
   let monto = +ar.asignado||0;
+  const emp = empId ? empById(empId) : null;
   if(empId){ const r = (ar.rows||[]).find(r2 => r2.empId===empId); if(r) monto = +r.monto||0; }
   return String(tpl)
+    .replace(/\{nombre\}/g, emp ? emp.nombre : "")
     .replace(/\{saludo\}/g, saludo())
     .replace(/\{encargado\}/g, (c.enc||"").trim())
     .replace(/\{area\}/g, nombreArea(suf))
@@ -2281,7 +2284,7 @@ function cfg_mensajes(){
   return [
 '<div class="card">',
     "<h3 style='font-size:15px;margin-bottom:4px'>📣 Mensajes a directores</h3>",
-    '<p class="muted">Comodines: <b>{saludo}</b> (Buen día/tardes/noches según tu hora) · <b>{mañana}</b> (después de las 7 pm dice “mañana por favor”; de día desaparece) · <b>{encargado} {area} {periodo} {mes} {monto}</b>.</p>',
+    '<p class="muted">Comodines: <b>{saludo}</b> (Buen día/tardes/noches según tu hora) · <b>{mañana}</b> (después de las 7 pm dice “mañana por favor”; de día desaparece) · <b>{encargado} {area} {periodo} {mes} {monto}</b> · en la 4, <b>{nombre}</b> es la persona del recibo.</p>',
     '<label style="margin-top:8px">1 · Pedir distribución</label>',
     '<textarea id="msgSolT" rows="2" style="font-size:13px">'+esc(S.cfg.msgSol||DEF_MSG_SOL)+"</textarea>",
     '<label style="margin-top:8px">2 · Recordatorio</label>',

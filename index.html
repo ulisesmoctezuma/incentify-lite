@@ -2851,7 +2851,7 @@ function opcionesEmpleado(m){
     gente = gente.filter(e => { const n = normTxt(e.nombre); return toks.every(t => n.includes(t)); });
   }
   const selAct = m.empId ? empById(m.empId) : null;
-  let o = '<option value="">— omitir esta fila —</option>';
+  let o = '<option value="">'+(wiz && wiz.type==="historico" ? "— por decidir —" : "— omitir esta fila —")+'</option>';
   if(selAct && !gente.some(e => e.id===selAct.id)){
     o += '<option value="'+esc(selAct.id)+'" selected>'+esc(selAct.nombre)+" · "+esc(selAct.id)+"</option>";
   }
@@ -2988,14 +2988,20 @@ function buildMatchesHist(){
     for(const e of pool){ const sc = scoreVs(src.nombre, e); if(sc>bestS){ second=bestS; bestS=sc; best=e; } else if(sc>second) second=sc; }
     if(best && bestS>=0.99 && second<0.99) return {src, empId:best.id, status:"auto", score:bestS, fa:src.suf};
     if(best && bestS>=0.60) return {src, empId:best.id, status:"sug", score:bestS, fa:src.suf};
-    return {src, empId:"", status:"nuevoH", score:0, fa:src.suf};
+    return {src, empId:"", status:"nuevoH", score:0, fa:src.suf, alta:false, omitir:false};
   });
 }
 function renderWizHist3(){
   const M = wiz.matches;
-  const nA = M.filter(m=>m.status==="auto").length, nS = M.filter(m=>m.status==="sug").length, nN = M.filter(m=>m.status==="nuevoH" && !m.empId).length;
-  const total = M.reduce((x,m)=>x+m.src.monto,0);
-  const sufs = Object.keys(wiz.sufsH).sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
+  const act = M.filter(m=>!m.omitir);
+  const nA = act.filter(m=>m.status==="auto").length, nS = act.filter(m=>m.status==="sug" && m.empId).length;
+  const nAlta = act.filter(m=>!m.empId && m.alta).length;
+  const pend = act.filter(m=>!m.empId && !m.alta).length;
+  const nOm = M.length - act.length;
+  const total = act.reduce((x,m)=>x+m.src.monto,0);
+  const porSufV = {};
+  for(const m of act){ porSufV[m.fa] = porSufV[m.fa] || {n:0, suma:0}; porSufV[m.fa].n++; porSufV[m.fa].suma += m.src.monto; }
+  const sufs = Object.keys(porSufV).sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
   const selEmpH = (mi) => {
     const m = M[mi];
     return ['<div class="grid2" style="margin-top:7px">',
@@ -3005,13 +3011,25 @@ function renderWizHist3(){
     "</div>"].join("");
   };
   const filaH = (m,i) => {
+    if(m.omitir){
+      return ['<div class="match" style="opacity:.5">',
+        '<div class="row"><div class="grow"><div class="src">'+esc(m.src.nombre)+'</div><div class="muted num">'+esc(m.fa)+" \u00b7 "+fmt$(m.src.monto)+'</div></div><span class="tag">omitida</span>',
+        '<button class="btn sm ghost" data-homitundo="'+i+'">\u21a9 regresarla</button></div>',
+      "</div>"].join("");
+    }
     let st;
     if(m.status==="auto") st = '<span class="tag ok">\u2713 coincide</span>';
-    else if(m.status==="sug") st = '<span class="tag warn">\u2248 '+Math.round(m.score*100)+"% \u2014 confirma</span>";
-    else st = m.empId ? '<span class="tag ok">\u2713 amarrado</span>' : '<span class="tag" style="background:var(--vinoBg);border-color:var(--vino);color:var(--vino)">\u2795 alta hist\u00f3rica autom\u00e1tica</span>';
-    return ['<div class="match '+(m.status==="auto"?"auto":m.status==="sug"?"sug":"man")+'">',
+    else if(m.empId) st = m.status==="sug" ? '<span class="tag warn">\u2248 '+Math.round(m.score*100)+"% \u2014 revisa</span>" : '<span class="tag ok">\u2713 amarrado</span>';
+    else if(m.alta) st = '<span class="tag ok">\u2795 alta hist\u00f3rica \u2713</span>';
+    else st = '<span class="tag err">por decidir</span>';
+    const decidir = (m.status==="auto") ? "" :
+      (!m.empId && !m.alta
+        ? '<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm sec" data-haltaok="'+i+'">\u2795 Darlo de alta como HIST\u00d3RICO en '+esc(m.fa)+'</button><button class="btn sm ghost" data-homit="'+i+'">\u2715 Omitir esta fila</button></div>'
+        : (!m.empId && m.alta ? '<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm ghost" data-haltaundo="'+i+'">\u21a9 Cambiar decisi\u00f3n</button></div>' : ""));
+    return ['<div class="match '+(m.status==="auto"?"auto":(m.empId||m.alta)?"sug":"man")+'">',
       '<div class="row"><div class="grow"><div class="src">'+esc(m.src.nombre)+'</div><div class="muted num">'+esc(m.fa)+" \u00b7 "+fmt$(m.src.monto)+" \u00b7 ID del archivo: "+esc(m.src.idTxt)+"</div></div>"+st+"</div>",
-      (m.status==="auto" ? "" : selEmpH(i)),
+      (m.status==="auto" || (!m.empId && m.alta) ? "" : selEmpH(i)),
+      decidir,
     "</div>"].join("");
   };
   return [
@@ -3020,12 +3038,14 @@ function renderWizHist3(){
       '<span class="tag num">\u03a3 '+fmt$(total)+"</span>",
       '<span class="tag">'+sufs.length+" direcciones</span>",
       '<span class="tag ok">'+nA+" coinciden</span>",
-      (nS? '<span class="tag warn">'+nS+" por confirmar</span>":""),
-      (nN? '<span class="tag" style="background:var(--vinoBg);border-color:var(--vino);color:var(--vino)">'+nN+" alta(s) hist\u00f3rica(s)</span>":""),
-      (wiz.sinSuf? '<span class="tag err">'+wiz.sinSuf+" fila(s) sin sufijo \u2014 se omiten</span>":""),
+      (nS? '<span class="tag warn">'+nS+" sugeridos \u2014 revisa</span>":""),
+      (nAlta? '<span class="tag" style="background:var(--vinoBg);border-color:var(--vino);color:var(--vino)">'+nAlta+" alta(s) hist\u00f3rica(s) \u2713</span>":""),
+      (pend? '<span class="tag err">'+pend+" por decidir</span>":""),
+      (nOm? '<span class="tag">'+nOm+" omitida(s)</span>":""),
+      (wiz.sinSuf? '<span class="tag err">'+wiz.sinSuf+" fila(s) sin sufijo \u2014 fuera</span>":""),
     "</div>",
     '<div class="tblwrap" style="margin-bottom:10px"><table class="t"><thead><tr><th>Direcci\u00f3n</th><th class="r">Personas</th><th class="r">\u03a3 (ser\u00e1 el asignado)</th></tr></thead><tbody>'+
-      sufs.map(s2=>"<tr><td><b>"+esc(s2)+"</b> "+esc(nombreArea(s2))+"</td><td class='r num'>"+wiz.sufsH[s2].n+"</td><td class='r num'>"+fmt$(wiz.sufsH[s2].suma)+"</td></tr>").join("")+
+      sufs.map(s2=>"<tr><td><b>"+esc(s2)+"</b> "+esc(nombreArea(s2))+"</td><td class='r num'>"+porSufV[s2].n+"</td><td class='r num'>"+fmt$(porSufV[s2].suma)+"</td></tr>").join("")+
     "</tbody></table></div>",
     (Object.keys(wiz.catDraftH).length ? '<div class="banner warn" style="margin-bottom:10px">Direcciones nuevas para el cat\u00e1logo \u2014 c\u00f3mo deben salir en recibos y anal\u00edtica:</div>'+
       Object.keys(wiz.catDraftH).sort().map(s2=>['<div class="card" style="padding:12px;margin-bottom:8px"><strong>'+esc(s2)+'</strong><div class="grid2" style="margin-top:6px">',
@@ -3036,7 +3056,8 @@ function renderWizHist3(){
     M.map((m,i)=>filaH(m,i)).join(""),
     '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:12px"><input type="checkbox" id="wHistMarcas" checked style="width:auto"> Marcar el per\u00edodo como concluido (entregado, enviado y firmado)</label>',
     '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" id="wHistGen" checked style="width:auto"> Generar tambi\u00e9n los recibos GENERALES (una fila por direcci\u00f3n, con su \u03a3)</label>',
-    '<button class="btn full ok" style="margin-top:12px" data-act="wizSaveHist">\u2713 Importar '+esc(perLabel(wiz.pidH))+" ("+M.length+" filas \u00b7 "+fmt$(total)+")</button>",
+    (pend ? '<div class="banner warn" style="margin-top:12px">Te faltan <b>'+pend+'</b> fila(s) por decidir: am\u00e1rralas a alguien del padr\u00f3n, dalas de alta como hist\u00f3ricas u om\u00edtelas.</div>' : ""),
+    '<button class="btn full ok" style="margin-top:12px" data-act="wizSaveHist"'+(pend?" disabled":"")+'>\u2713 Importar '+esc(perLabel(wiz.pidH))+" ("+act.length+" filas \u00b7 "+fmt$(total)+")</button>",
     "</div></div>"
   ].join("");
 }
@@ -3044,9 +3065,11 @@ function wizSaveHist(){
   for(const s2 of Object.keys(wiz.catDraftH)){
     if(!String(wiz.catDraftH[s2].nombre||"").trim()){ alert("Ponle nombre al \u00e1rea nueva "+s2+" (sale en recibos y anal\u00edtica)."); return; }
   }
+  const pend = wiz.matches.filter(m=>!m.omitir && !m.empId && !m.alta).length;
+  if(pend){ alert("Te faltan "+pend+" fila(s) por decidir (amarrar, alta hist\u00f3rica u omitir)."); return; }
   const usados = {};
   for(const m of wiz.matches){
-    if(!m.empId) continue;
+    if(m.omitir || !m.empId) continue;
     const k = m.fa+"\u00b7"+m.empId;
     if(usados[k]){ const e = empById(m.empId); alert("En "+m.fa+", "+(e?e.nombre:m.empId)+" qued\u00f3 en dos filas. Corrige antes de importar."); return; }
     usados[k] = true;
@@ -3056,7 +3079,7 @@ function wizSaveHist(){
   let ordenMax = S.padron.reduce((x,e)=>Math.max(x, +e.orden||0), 0);
   let altas = 0;
   for(const m of wiz.matches){
-    if(m.empId) continue;
+    if(m.omitir || m.empId || !m.alta) continue;
     cntH[m.fa] = (cntH[m.fa]||0)+1;
     let nid = "H"+String(cntH[m.fa]).padStart(2,"0")+"-"+m.fa;
     while(S.padron.some(e=>e.id===nid)){ cntH[m.fa]++; nid = "H"+String(cntH[m.fa]).padStart(2,"0")+"-"+m.fa; }
@@ -3075,7 +3098,7 @@ function wizSaveHist(){
   const concl = $("#wHistMarcas") ? $("#wHistMarcas").checked : true;
   const hacerGen = $("#wHistGen") ? $("#wHistGen").checked : true;
   const porSuf = {};
-  for(const m of wiz.matches){ (porSuf[m.fa] = porSuf[m.fa] || []).push(m); }
+  for(const m of wiz.matches){ if(m.omitir || !m.empId) continue; (porSuf[m.fa] = porSuf[m.fa] || []).push(m); }
   const sufsArchivo = Object.keys(porSuf);
   for(const s2 of sufsArchivo){
     const rows = porSuf[s2].map(m=>({empId:m.empId, monto:m.src.monto}));
@@ -3093,7 +3116,7 @@ function wizSaveHist(){
       if(dir && dir.empId) per.generales.push({ empId: dir.empId, monto: suma });
     }
   }
-  const nDir = sufsArchivo.length, tot = wiz.matches.reduce((x,m)=>x+m.src.monto,0);
+  const nDir = sufsArchivo.length, tot = wiz.matches.reduce((x,m)=>x+(m.omitir||!m.empId?0:m.src.monto),0);
   const lbl = per.label || pid;
   save(); wiz = null; ui.perSel = pid; ui.genEdit = false; tab = "recibos"; ui.subRec = "gen"; render();
   pillMsg("\ud83d\uddc2 "+lbl+" importado: "+nDir+" direcciones \u00b7 \u03a3 "+fmt$(tot)+(altas? " \u00b7 "+altas+" alta(s) hist\u00f3rica(s)" : ""), true);
@@ -3367,7 +3390,7 @@ function modalPegaAsig(){
     }).join("");
   }
   modal(['<h3>📋 Asignados del mes · '+perLabel(ui.perSel)+"</h3>",
-    '<p class="muted" style="margin:6px 0 8px">Copia en Excel la columna de montos y pégala sobre el renglón donde empieza: se rellena hacia abajo, renglón por renglón, y ves dónde cae cada cantidad. Lo vacío no se toca'+(ord? "; dos renglones de la misma dirección se suman." : ".")+"</p>",
+    '<p class="muted" style="margin:6px 0 8px">Ve <b>tecleando el monto de cada renglón</b> — el total se actualiza solo — o copia en Excel la columna de montos y pégala sobre el renglón donde empieza: se rellena hacia abajo y ves dónde cae cada cantidad. Lo vacío no se toca'+(ord? "; dos renglones de la misma dirección se suman." : ".")+"</p>",
     '<button class="btn sm ghost" style="margin-bottom:6px" data-act="ordExcel">'+(ord? "⚙ Cambiar el orden de mi Excel" : "📑 Pegar el orden de mi Excel (una sola vez)")+"</button>",
     (ord? "" : '<div class="banner warn" style="margin-bottom:6px">Aún no me pegas el orden de tu Excel: mientras, uso las posiciones del catálogo. Pégalo una vez y la captura quedará idéntica a tu hoja, con sus filas repetidas.</div>'),
     rowsHtml,
@@ -3642,7 +3665,7 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
   if(t.dataset.pw){
@@ -3732,8 +3755,8 @@ document.addEventListener("click", ev => {
     const pid = $("#npAno").value + "-" + String($("#npMes").value).padStart(2,"0");
     if(!S.periodos[pid]) S.periodos[pid] = {label:perLabel(pid), areas:{}};
     ui.perSel = pid; save(); closeModal(); render();
-    /* al crear el período, de una vez el recordatorio de distribución a los directores */
-    ui.msgTipo = "rem"; ui.encEdit = null; modalMensajes();
+    /* al crear el período, de una vez la captura de asignados: todas las direcciones, un monto por renglón */
+    if(areasDe().length) modalPegaAsig();
   }
   else if(act==="addRow") modalAddRow(t.dataset.suf);
   else if(act==="addRowOk"){
@@ -3905,6 +3928,7 @@ document.addEventListener("click", ev => {
       per.areas[suf].asignado = Math.round(sums[suf]*100)/100;
     }
     save(); closeModal(); render();
+    pillMsg("✓ Asignados de "+sufs.length+" dirección(es) guardados");
   }
   else if(act==="msgs"){ ui.msgTipo="sol"; ui.encEdit=null; modalMensajes(); }
   else if(act==="msgsRec"){ ui.msgTipo="rec"; ui.encEdit=null; modalMensajes(); }
@@ -3978,6 +4002,10 @@ document.addEventListener("click", ev => {
   else if(act==="wizSavePadron") wizSavePadron();
   else if(act==="wizSaveMes") wizSaveMes();
   else if(act==="wizSaveHist") wizSaveHist();
+  else if(t.dataset.haltaok !== undefined){ wiz.matches[+t.dataset.haltaok].alta = true; render(); }
+  else if(t.dataset.haltaundo !== undefined){ wiz.matches[+t.dataset.haltaundo].alta = false; render(); }
+  else if(t.dataset.homit !== undefined){ wiz.matches[+t.dataset.homit].omitir = true; render(); }
+  else if(t.dataset.homitundo !== undefined){ wiz.matches[+t.dataset.homitundo].omitir = false; render(); }
   else if(act==="imprimir") imprimirRecibos();
   else if(act==="pdfArea"){
     const sufI = t.dataset.suf;

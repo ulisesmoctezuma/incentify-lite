@@ -546,7 +546,8 @@ main{
   max-width:860px; margin:0 auto;
   padding:14px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px));
 }
-.section-t{font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--soft); margin:18px 0 8px}
+.section-t{font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink); margin:20px 0 9px; display:flex; align-items:center; gap:8px}
+.section-t::before{content:""; width:14px; height:3.5px; border-radius:2px; background:var(--vino); flex-shrink:0}
 
 /* Tablas */
 .tblwrap{overflow-x:auto; border:1px solid var(--line); border-radius:11px; background:#fff}
@@ -647,6 +648,11 @@ table.t td.r,table.t th.r{text-align:right}
 .sb-nav svg, .sb-foot svg{ width:17px; height:17px; flex-shrink:0; }
 .sb-foot{ margin-top:auto; border-top:1px solid var(--line); padding-top:8px; }
 #sbDyn{ overflow-y:auto; }
+.pghead{ margin:2px 0 14px; }
+.pghead h2{ font-size:21px; font-weight:800; letter-spacing:-.01em; margin:0; color:var(--ink); }
+.pghead p{ margin:3px 0 0; font-size:12.5px; color:var(--soft); }
+@media (max-width:899.98px), (pointer:coarse){ .pghead{ margin:0 0 10px } .pghead h2{ font-size:19px } }
+.card{ box-shadow:0 1px 2.5px rgba(29,29,43,.05); }
 .sb-sub{ display:flex; flex-direction:column; gap:1px; margin:2px 0 6px 15px; padding-left:10px; border-left:2px solid var(--line); }
 .sb-sub button{ text-align:left; background:none; border:0; border-radius:8px; padding:7px 10px;
   font-family:inherit; font-size:12.5px; font-weight:600; color:var(--soft); cursor:pointer; }
@@ -1240,6 +1246,17 @@ function renderTabs(){
   $("#tabs").innerHTML = lista.map(([id,l]) =>
     '<button class="'+(tab===id?"on":"")+'" data-tab="'+id+'">'+l+"</button>").join("");
 }
+const ENCABEZADOS = {
+  gen: ["Recibos generales", "La entrega del total a cada dirección, con un recibo por director"],
+  ind: ["Recibos individuales", "La distribución de cada dirección: palomitas, PDFs y comprobaciones"],
+  analitica: ["Analítica", "Cómo va cada período y cuánto se asigna por dirección"],
+  config: ["Configuración", "Recibo, mensajes, padrón, usuarios y respaldo del sistema"]
+};
+function encabezadoPagina(){
+  const k = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : tab;
+  const e = ENCABEZADOS[k] || ENCABEZADOS.gen;
+  return '<header class="pghead"><h2>' + e[0] + "</h2><p>" + e[1] + "</p></header>";
+}
 function render(){
   if(SOLO_LECTURA){ tab = "recibos"; ui.subRec = "ind"; }
   renderTabs();
@@ -1248,9 +1265,9 @@ function render(){
   setTimeout(marcaDeslizables, 0);
   const m = $("#main");
   if(wiz){ m.innerHTML = renderWizard(); afterWizardRender(); return; }
-  if(tab==="analitica") m.innerHTML = renderAnalitica();
-  else if(tab==="config") m.innerHTML = renderConfig();
-  else { tab = "recibos"; m.innerHTML = renderRecibos(); }
+  if(tab==="analitica") m.innerHTML = encabezadoPagina() + renderAnalitica();
+  else if(tab==="config") m.innerHTML = encabezadoPagina() + renderConfig();
+  else { tab = "recibos"; m.innerHTML = encabezadoPagina() + renderRecibos(); }
   if(tab==="recibos") setTimeout(refrescaScanChips, 30);
 }
 
@@ -1612,10 +1629,10 @@ function controlCuerpo(per){
     "</div>"].join("");
   }).join("");
   out.push('<div class="row" style="gap:6px;margin-bottom:12px;flex-wrap:wrap">',
-    '<span class="tag'+(c1===sufs.length?" ok":"")+'">💵 '+c1+"/"+sufs.length+"</span>",
-    '<span class="tag'+(c2===sufs.length?" ok":"")+'">📥 '+c2+"/"+sufs.length+"</span>",
-    '<span class="tag'+(c3===sufs.length?" ok":"")+'">📤 '+c3+"/"+sufs.length+"</span>",
-    '<span class="tag'+(c4===sufs.length?" ok":"")+'">✍ '+c4+"/"+sufs.length+"</span>",
+    '<span class="tag'+(c1===sufs.length?" ok":"")+'">💵<span class="soloesc"> Entregado</span> '+c1+"/"+sufs.length+"</span>",
+    '<span class="tag'+(c2===sufs.length?" ok":"")+'">📥<span class="soloesc"> Distribución</span> '+c2+"/"+sufs.length+"</span>",
+    '<span class="tag'+(c3===sufs.length?" ok":"")+'">📤<span class="soloesc"> Enviado</span> '+c3+"/"+sufs.length+"</span>",
+    '<span class="tag'+(c4===sufs.length?" ok":"")+'">✍<span class="soloesc"> Firmado</span> '+c4+"/"+sufs.length+"</span>",
   "</div>",
   filas,
   '<p class="muted" style="margin-top:10px;font-size:12px">📥 se palomea sola al cargar el Excel del director. Las otras tres las marcas tú; 📤 es la misma palomita de "Enviado" de la subpestaña Individuales.</p>');

@@ -631,6 +631,9 @@ table.t td.r,table.t th.r{text-align:right}
     padding:18px 13px 14px; position:sticky; top:0; height:100vh; }
   .appcol{ flex:1; min-width:0; }
   .appcol > header.app, .appcol > #tabs{ display:none !important; }
+  .appcol > main{ max-width:1120px; margin:0 auto; }
+  .cfgwrap{ display:block; }
+  .cfgnav{ display:none; }
 }
 .sb-brand{ display:flex; gap:10px; align-items:center; padding:2px 5px 12px; border-bottom:1px solid var(--line); margin-bottom:14px; }
 .sb-lite{ font-size:9px; letter-spacing:.2em; border:1.5px solid var(--vino); color:var(--vino); border-radius:99px; padding:.2em .5em .16em .62em; font-weight:600; }
@@ -643,6 +646,12 @@ table.t td.r,table.t th.r{text-align:right}
 .sb-nav button.on{ background:var(--vinoBg); color:var(--vino); }
 .sb-nav svg, .sb-foot svg{ width:17px; height:17px; flex-shrink:0; }
 .sb-foot{ margin-top:auto; border-top:1px solid var(--line); padding-top:8px; }
+#sbDyn{ overflow-y:auto; }
+.sb-sub{ display:flex; flex-direction:column; gap:1px; margin:2px 0 6px 15px; padding-left:10px; border-left:2px solid var(--line); }
+.sb-sub button{ text-align:left; background:none; border:0; border-radius:8px; padding:7px 10px;
+  font-family:inherit; font-size:12.5px; font-weight:600; color:var(--soft); cursor:pointer; }
+.sb-sub button:hover{ background:var(--bg); color:var(--ink); }
+.sb-sub button.on{ background:var(--vinoBg); color:var(--vino); }
 
 :focus-visible{ outline:2.5px solid var(--vino); outline-offset:2px; }
 @media (prefers-reduced-motion: reduce){
@@ -1177,6 +1186,7 @@ const TABS = [["recibos","Administración"],["analitica","Analítica"],["config"
 let tab = "recibos";
 let ui = { buscar:"", perSel:"", areaSel:"", verArea:null, msgTipo:"sol", encEdit:null, fArea:"", areaPad:"", prevAbierta:false, prevSuf:"", subRec:"gen", fRec:[], fAbierto:false, cfgSec:"recibo" };
 
+const CFG_SECS = [["recibo","🧾 Recibo"],["mensajes","📣 Mensajes"],["periodos","📇 Períodos y áreas"],["padron","👥 Padrón"],["exportar","📑 Exportar"],["whatsapp","💬 WhatsApp"],["usuarios","👤 Usuarios"],["bitacora","📜 Bitácora"],["papelera","🗑 Papelera"],["servidor","🖥 Servidor"],["respaldo","📦 Respaldo"]];
 const SB_IC = {
     gen: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
     ind: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 19c.6-3 2.7-4.6 5.2-4.6s4.6 1.6 5.2 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M15.5 9.5h5M15.5 13h5M17.5 16.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
@@ -1193,7 +1203,11 @@ function pintaSidebar(){
   dyn.innerHTML =
     (SOLO_LECTURA ? "" : '<button class="btn full" style="margin:2px 2px 14px" data-act="nuevoPer">＋ Período</button>') +
     '<nav class="sb-nav">' + items.map(([id, l]) =>
-      '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + SB_IC[id] + "<span>" + l + "</span></button>").join("") + "</nav>" +
+      '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + SB_IC[id] + "<span>" + l + "</span></button>" +
+      (id === "cfg" && act === "cfg"
+        ? '<div class="sb-sub">' + CFG_SECS.map(([cid, cl]) =>
+            '<button class="' + (ui.cfgSec === cid ? "on" : "") + '" data-cfgsec="' + cid + '">' + cl + "</button>").join("") + "</div>"
+        : "")).join("") + "</nav>" +
     (SOLO_LECTURA ? "" : '<div class="sb-nav" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><button data-act="deshacer" title="Deshacer el último cambio"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Deshacer</span></button></div>');
 }
 function marcaDeslizables(raiz){
@@ -2372,9 +2386,8 @@ async function cargarServidor(){
 function renderConfig(){
   const per = S.periodos[ui.perSel];
   if(!S.cfg.fechaRecibo) S.cfg.fechaRecibo = hoyIso();
-  const SECS = [["recibo","🧾 Recibo"],["mensajes","📣 Mensajes"],["periodos","📇 Períodos y áreas"],["padron","👥 Padrón"],["exportar","📑 Exportar"],["whatsapp","💬 WhatsApp"],["usuarios","👤 Usuarios"],["bitacora","📜 Bitácora"],["papelera","🗑 Papelera"],["servidor","🖥 Servidor"],["respaldo","📦 Respaldo"]];
-  if(!SECS.some(x => x[0]===ui.cfgSec)) ui.cfgSec = "recibo";
-  const nav = '<nav class="cfgnav">'+SECS.map(([id,l]) => '<button class="'+(ui.cfgSec===id?"on":"")+'" data-cfgsec="'+id+'">'+l+"</button>").join("")+"</nav>";
+  if(!CFG_SECS.some(x => x[0]===ui.cfgSec)) ui.cfgSec = "recibo";
+  const nav = '<nav class="cfgnav">'+CFG_SECS.map(([id,l]) => '<button class="'+(ui.cfgSec===id?"on":"")+'" data-cfgsec="'+id+'">'+l+"</button>").join("")+"</nav>";
   let cuerpo;
   if(ui.cfgSec==="padron") cuerpo = renderPadron();
   else if(ui.cfgSec==="exportar") cuerpo = renderExportar();

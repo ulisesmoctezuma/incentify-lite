@@ -3878,8 +3878,9 @@ document.addEventListener("click", ev => {
   else if(act==="srvCambiar"){
     ev.preventDefault();
     const el = $("#lgSrv");
-    if(el) el.innerHTML = '<label style="font-size:11px">URL del servidor (termina en /exec)</label><input id="srvUrl" autocapitalize="none" value="'+esc(apiUrl())+'" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn sm sec full" style="margin-top:6px" data-act="srvOk">Guardar servidor</button>';
+    if(el) el.innerHTML = '<label style="font-size:11px">URL del servidor (termina en /exec)</label><input id="srvUrl" autocapitalize="none" value="'+esc(apiUrl())+'" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn sm sec full" style="margin-top:6px" data-act="srvOk">Guardar servidor</button><button class="btn sm ghost full" style="margin-top:6px" data-act="srvCancel">Cancelar</button>';
   }
+  else if(act==="srvCancel"){ ev.preventDefault(); pintaServidor(); }
   else if(act==="srvOk"){
     const v = ($("#srvUrl") ? $("#srvUrl").value : "").trim();
     if(!API_RE.test(v)){ alert("Esa no parece la URL del script: debe empezar con https://script.google.com/macros/s/ y terminar en /exec."); return; }
@@ -4108,10 +4109,12 @@ function mostrarCambioPass(){
 }
 function pintaServidor(){
   const el = $("#lgSrv"); if(!el) return;
-  if(IS_GAS){ el.textContent = ""; return; }
+  el.innerHTML = "";
+  if(IS_GAS) return;
+  if(String(window.IL_API_URL || "").trim()) return; /* la URL viene integrada en la app: aquí no hay nada que tocar */
   const u = apiUrl();
   el.innerHTML = u
-    ? 'Servidor: <span class="num">…'+esc(u.slice(-30))+'</span> · <a href="#" data-act="srvCambiar">cambiar</a>'
+    ? '<a href="#" data-act="srvCambiar" style="color:var(--mut)" title="Cambiar el servidor guardado en este dispositivo">servidor conectado · cambiar</a>'
     : '<a href="#" data-act="srvCambiar">⚙ Conectar con el servidor</a> — pega la URL /exec de tu instalación.';
 }
 function prepararGoogle(){

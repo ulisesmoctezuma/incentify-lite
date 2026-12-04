@@ -1473,7 +1473,7 @@ function renderRecibos(){
           '<div class="row" style="gap:8px;flex-wrap:nowrap;align-items:center;min-height:33px">',
             '<div class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(e ? '<b>'+esc(e.id)+'</b> · '+esc(e.nombre) : '<span class="muted">(fila sin persona — ábrela con ✎ Editar)</span>')+'</div>',
             estadoV,
-            '<span class="num" style="font-weight:700;flex-shrink:0">'+fmt$(+g.monto||0)+"</span>",
+            '<span class="num" style="font-weight:700;flex-shrink:0;width:118px;text-align:right">'+fmt$(+g.monto||0)+"</span>",
           "</div>"].join("");
       }
       const estado = !e

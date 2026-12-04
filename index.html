@@ -2481,6 +2481,32 @@ function empPasa(F, o){
   if(F.tot && !condMonto(F.tot, o.tot)) return false;
   return true;
 }
+function dirPasa(F, o){
+  const tq = normTxt(F.q||"");
+  if(tq && !tq.split(" ").filter(Boolean).every(t2 => o.nom.includes(t2))) return false;
+  for(let i=0;i<o.pids.length;i++){ const c = (F.m||{})[o.pids[i]]; if(c && !condMonto(c, o.vals[i]||0)) return false; }
+  if(F.tot && !condMonto(F.tot, o.tot)) return false;
+  return true;
+}
+function filtraDirVivo(){
+  const F = ui.dirF || {};
+  const filas = document.querySelectorAll("[data-dirfila]");
+  let nVis = 0;
+  const sums = {}; let sumT = 0;
+  filas.forEach(f => {
+    const pids = (f.dataset.dpids||"").split("|").filter(Boolean);
+    const vals = (f.dataset.dvals||"").split("|").map(Number);
+    const o = { nom: f.dataset.dirnom||"", pids, vals, tot: +f.dataset.dtot||0 };
+    const hay = dirPasa(F, o);
+    f.style.display = hay ? "" : "none";
+    if(hay){ nVis++; pids.forEach((p,i)=>{ sums[p] = (sums[p]||0) + (vals[i]||0); }); sumT += o.tot; }
+  });
+  const nEl = $("#dirN"); if(nEl) nEl.textContent = nVis+" de "+filas.length;
+  const vEl = $("#dirVacio"); if(vEl) vEl.style.display = nVis ? "none" : "";
+  const lb = $("#dirLimpia"); if(lb) lb.style.display = (F.q||F.tot||Object.keys(F.m||{}).some(k=>F.m[k])) ? "" : "none";
+  const fK = n => n ? new Intl.NumberFormat("es-MX",{maximumFractionDigits:0}).format(Math.round(n)) : "—";
+  document.querySelectorAll("[data-dirsum]").forEach(c => { const k = c.dataset.dirsum; c.innerHTML = "<b>"+fK(k==="tot" ? sumT : (sums[k]||0))+"</b>"; });
+}
 function filtraEmpVivo(){
   const F = ui.empF || {};
   const filas = document.querySelectorAll("[data-empfila]");
@@ -2539,19 +2565,38 @@ function renderAnalitica(){
     .filter(x => ult.some(p => S.periodos[p].areas && S.periodos[p].areas[x] && (+S.periodos[p].areas[x].asignado||0)>0));
   if(areas.length){
     const fmtK = n => n ? new Intl.NumberFormat("es-MX",{maximumFractionDigits:0}).format(n) : "—";
-    out.push('<div class="section-t" style="margin-top:18px">Asignado por dirección</div>');
-    out.push('<div class="tblwrap"><table class="t"><thead><tr><th>Dirección</th>'+ult.map(p=>'<th class="r">'+esc(claveDe(p))+"</th>").join("")+'<th class="r">Total</th></tr></thead><tbody>');
-    for(const x of areas){
-      let tot = 0;
-      const celdas = ult.map(p => {
-        const v = +(((S.periodos[p].areas||{})[x]||{}).asignado) || 0;
-        tot += v;
-        return '<td class="r num">'+fmtK(v)+"</td>";
-      }).join("");
-      out.push('<tr><td>'+(posArea(x)<99? posArea(x)+". ":"")+"<b>"+esc(x)+'</b> <span class="muted">'+esc(nombreArea(x))+"</span></td>"+celdas+'<td class="r num"><b>'+fmtK(tot)+"</b></td></tr>");
-    }
-    out.push("</tbody></table></div>");
-    out.push('<p class="muted" style="margin-top:8px;font-size:12px">Columnas = clave del mes (mes+año). Cifras en pesos, sin centavos.</p>');
+    const FD = ui.dirF || (ui.dirF = {m:{}});
+    FD.m = FD.m || {};
+    const skD = (ui.dirSort && ui.dirSort.k) || "base", sdD = (ui.dirSort && ui.dirSort.d) || 1;
+    const filasDir = areas.map(x => {
+      const vals = ult.map(p => +(((S.periodos[p].areas||{})[x]||{}).asignado) || 0);
+      return { x, vals, tot: vals.reduce((a,b)=>a+b,0) };
+    });
+    const cmpD = { base:(a,b)=> (posArea(a.x)-posArea(b.x)) || a.x.localeCompare(b.x), tot:(a,b)=> a.tot-b.tot };
+    const fnD = cmpD[skD] || ((a,b)=> (a.vals[ult.indexOf(skD)]||0)-(b.vals[ult.indexOf(skD)]||0));
+    filasDir.sort((a,b)=> sdD * fnD(a,b));
+    const flD = k => skD===k ? (sdD===1 ? " ▲" : " ▼") : "";
+    const thD = (k, txt, num) => '<th'+(num?' class="r"':'')+'><button style="all:unset;cursor:pointer;font:inherit;color:inherit" title="Ordenar por esta columna" data-dirsort="'+k+'">'+txt+flD(k)+"</button></th>";
+    let nVisD = 0; const sumsD = {}; let sumTD = 0;
+    const cuerpoD = filasDir.map(f => {
+      const nomN = normTxt(f.x+" "+nombreArea(f.x));
+      const visto = dirPasa(FD, { nom:nomN, pids:ult, vals:f.vals, tot:f.tot });
+      if(visto){ nVisD++; ult.forEach((p,i)=>{ sumsD[p] = (sumsD[p]||0) + (f.vals[i]||0); }); sumTD += f.tot; }
+      return '<tr data-dirfila data-dirnom="'+esc(nomN)+'" data-dpids="'+esc(ult.join("|"))+'" data-dvals="'+esc(f.vals.join("|"))+'" data-dtot="'+f.tot+'"'+(visto?"":' style="display:none"')+'><td>'+(posArea(f.x)<99? posArea(f.x)+". ":"")+"<b>"+esc(f.x)+'</b> <span class="muted">'+esc(nombreArea(f.x))+"</span></td>"+
+        f.vals.map(v=>'<td class="r num">'+fmtK(v)+"</td>").join("")+'<td class="r num"><b>'+fmtK(f.tot)+"</b></td></tr>";
+    }).join("");
+    const filtroD = '<tr class="fRow">'+
+      '<th><input data-dirf="q" placeholder="Filtrar dirección…" autocomplete="off" value="'+esc(FD.q||"")+'"></th>'+
+      ult.map(p=>'<th class="r"><input data-dirf="'+esc(p)+'" placeholder=">0" autocomplete="off" value="'+esc((FD.m||{})[p]||"")+'"></th>').join("")+
+      '<th class="r"><input data-dirf="tot" placeholder="p. ej. >0" autocomplete="off" value="'+esc(FD.tot||"")+'"></th></tr>';
+    const pieD = '<tr style="border-top:2px solid var(--lineM)"><td><b>Σ de lo visible</b></td>'+
+      ult.map(p=>'<td class="r num" data-dirsum="'+esc(p)+'"><b>'+fmtK(sumsD[p]||0)+"</b></td>").join("")+'<td class="r num" data-dirsum="tot"><b>'+fmtK(sumTD)+"</b></td></tr>";
+    out.push('<div class="row" style="gap:8px;margin-top:18px;margin-bottom:8px;align-items:center"><div class="section-t" style="margin:0">Asignado por dirección</div><span class="grow"></span>'+
+      '<button class="btn sm ghost" id="dirLimpia" data-act="dirLimpia" style="display:'+((FD.q||FD.tot||Object.keys(FD.m).some(k=>FD.m[k]))?"":"none")+'">✕ Limpiar filtros</button>'+
+      '<span class="muted num" id="dirN" style="flex-shrink:0">'+nVisD+" de "+filasDir.length+"</span></div>");
+    out.push('<div class="banner info" id="dirVacio" style="display:'+(nVisD?"none":"")+'">Ninguna dirección cumple esos filtros.</div>');
+    out.push('<div class="tblwrap"><table class="t"><thead>'+ "<tr>"+thD("base","Dirección")+ult.map(p=>thD(p, esc(claveDe(p)), 1)).join("")+thD("tot","Total",1)+"</tr>"+filtroD+"</thead><tbody>"+cuerpoD+pieD+"</tbody></table></div>");
+    out.push('<p class="muted" style="margin-top:8px;font-size:12px">Columnas = clave del mes (mes+año); filtra por columna como en Excel y la Σ de abajo suma solo lo visible. Cifras en pesos, sin centavos.</p>');
   }
   /* ── Asignado por EMPLEADO: autofiltro por columna, como en Excel ── */
   const filasEmp = [];
@@ -3812,7 +3857,7 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper],[data-empsort]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper],[data-empsort],[data-dirsort]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
   if(t.dataset.pw){
@@ -4159,6 +4204,12 @@ document.addEventListener("click", ev => {
     const sfA = t.dataset.aeq, arA = (S.periodos[ui.perSel]||{areas:{}}).areas[sfA];
     if(arA){ arA.asignado = Math.round(sumRows(arA)*100)/100; save(); const y = window.scrollY; render(); window.scrollTo(0,y); pillMsg("\u2713 Asignado de "+sfA+" = \u03a3 de sus recibos"); }
   }
+  else if(t.dataset.dirsort !== undefined){
+    const k = t.dataset.dirsort, cur = ui.dirSort || {};
+    ui.dirSort = { k, d: (cur.k===k ? -(cur.d||1) : ((k==="tot" || /^\d{4}-\d{2}$/.test(k)) ? -1 : 1)) };
+    const y = window.scrollY; render(); window.scrollTo(0,y);
+  }
+  else if(act==="dirLimpia"){ ui.dirF = {m:{}}; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(act==="empLimpia"){ ui.empF = {m:{}}; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.empsort !== undefined){
     const k = t.dataset.empsort, cur = ui.empSort || {};
@@ -4440,6 +4491,14 @@ document.addEventListener("input", ev => {
     return;
   }
   if(dm.pega !== undefined){ pegaActualizaTotal(); return; }
+  if((ev.target.dataset||{}).dirf !== undefined){
+    const F = ui.dirF || (ui.dirF = {m:{}});
+    const k = ev.target.dataset.dirf;
+    if(k==="q" || k==="tot") F[k] = ev.target.value;
+    else { F.m = F.m || {}; F.m[k] = ev.target.value; }
+    filtraDirVivo();
+    return;
+  }
   if((ev.target.dataset||{}).empf !== undefined){
     const F = ui.empF || (ui.empF = {m:{}});
     const k = ev.target.dataset.empf;

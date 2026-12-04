@@ -1467,7 +1467,7 @@ function renderRecibos(){
         const estadoV = !e
           ? '<span class="tag warn" style="flex-shrink:0">sin persona</span>'
           : (cuadraG
-              ? '<span class="tag ok" style="flex-shrink:0" title="Su dirección cuadra con el asignado">✓</span>'
+              ? '<span style="color:var(--ok);font-weight:800;width:16px;text-align:center;flex-shrink:0" title="Su dirección cuadra con el asignado">✓</span>'
               : (asig > 0 ? '<span class="tag warn" style="flex-shrink:0" title="La suma de su dirección ('+fmt$(sumaArea[e.area]||0)+') difiere del asignado ('+fmt$(asig)+')">difiere</span>' : ""));
         return [lbl,
           '<div class="row" style="gap:8px;flex-wrap:nowrap;align-items:center;min-height:33px">',

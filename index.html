@@ -2155,7 +2155,7 @@ function modalRecibosInd(suf){
     .filter(x => per.areas[x] && ((per.areas[x].rows||[]).length || (+per.areas[x].asignado||0) > 0));
   const sel = seleccionRecibos(suf);
   const filas = sel.items.map(it =>
-    '<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);gap:8px">'+
+    '<div class="row" data-ppfila data-ppnom="'+esc(normTxt(it.id+" "+it.nombre))+'" style="padding:8px 0;border-bottom:1px solid var(--line);gap:8px">'+
       '<div class="grow" style="min-width:0"><strong class="num">'+esc(it.id)+'</strong> '+esc(it.nombre)+'<br><span class="muted num">'+fmt$(it.monto)+' · '+esc(nombrePdfEmp(suf, ui.perSel, it.id))+'.pdf</span></div>'+
       '<button class="btn sm sec" title="Descargar su PDF" data-act="pdfDl" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">⬇</button>'+
       '<button class="btn sm wa" title="Compartir su PDF + mensaje" data-act="pdfWa" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">📤</button>'+
@@ -2170,6 +2170,8 @@ function modalRecibosInd(suf){
       return '<option value="'+esc(x)+'"'+(x===suf?" selected":"")+'>'+(posArea(x)<99? posArea(x)+". ":"")+esc(x)+" — "+esc(nombreArea(x))+(ok?"":" · no cuadra")+"</option>";
     }).join("")+"</select></div>",
     '<p class="muted" style="margin-top:6px">Cada PDF trae SOLO el recibo de esa persona, con su folio de siempre.</p>',
+    (sel.items.length > 5 ? '<div class="row" style="margin-top:8px;gap:8px;align-items:center"><div class="grow"><input id="ppQ" placeholder="\ud83d\udd0d Buscar por nombre o ID\u2026" autocomplete="off"></div><span class="muted num" id="ppN" style="flex-shrink:0">'+sel.items.length+' de '+sel.items.length+'</span></div>' : ""),
+    '<div class="banner info" id="ppVacio" style="margin-top:10px;display:none">Nadie coincide con esa b\u00fasqueda en esta direcci\u00f3n.</div>',
     cuerpo,
     '<button class="btn full ghost" style="margin-top:12px" data-act="mClose">Cerrar</button>'
   ].join(""));
@@ -4343,6 +4345,19 @@ document.addEventListener("input", ev => {
     return;
   }
   if(dm.pega !== undefined){ pegaActualizaTotal(); return; }
+  if(ev.target.id==="ppQ"){
+    const toks = normTxt(ev.target.value).split(" ").filter(Boolean);
+    const filas2 = document.querySelectorAll("[data-ppfila]");
+    let nVis = 0;
+    filas2.forEach(f => {
+      const hay = !toks.length || toks.every(t => (f.dataset.ppnom||"").includes(t));
+      f.style.display = hay ? "" : "none";
+      if(hay) nVis++;
+    });
+    const nEl = $("#ppN"); if(nEl) nEl.textContent = nVis+" de "+filas2.length;
+    const vEl = $("#ppVacio"); if(vEl) vEl.style.display = nVis ? "none" : "";
+    return;
+  }
   if(ev.target.id==="ordTxt"){ const el = $("#ordPrev"); if(el) el.innerHTML = ordPrevHTML(ev.target.value); return; }
   if(ev.target.id==="msgSolT"){ S.cfg.msgSol = ev.target.value; save(); return; }
   if(ev.target.id==="msgRecT"){ S.cfg.msgRec = ev.target.value; save(); return; }

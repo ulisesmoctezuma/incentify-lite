@@ -854,6 +854,7 @@ const OLD_MSG_SOL5 = "{saludo}, me ayudas con la distribución de *GE del mes de
 const OLD_MSG_SOL4 = "{saludo}, me ayudas con la distribución de *GE del mes de {mes}*, por un total de {monto}, gracias!";
 const OLD_MSG_SOL3 = "{saludo}, te comparto la plantilla para la distribución de *GE de {mes}*. Monto a distribuir: {monto}. Solo captura los montos y mándamela por aquí, ¡gracias!";
 const DEF_MSG_REC = "{saludo}, te envío tus recibos de *GE de {mes}*.";
+const DEF_MSG_REC1 = "{saludo}, te mando el recibo de *GE de {mes}*.";
 const OLD_MSG_SOL = "Hola {encargado}, buen día. Te comparto la plantilla para la distribución de incentivos de {area} del período {periodo}. El monto a distribuir es {monto}. Los nombres ya vienen cargados: solo captura el monto de cada colaborador y mándamela por este medio, por favor. ¡Gracias!";
 const OLD_MSG_REC = "Hola {encargado}, buen día. Ya quedaron listos los recibos de incentivos de {area} del período {periodo}. Te los mando enseguida para recabar las firmas del personal. ¡Gracias!";
 const DEF_MSG_REM = "{saludo}, tengo pendiente que me mandes la comprobación de *GE del mes de {mes}*, gracias!";
@@ -876,7 +877,7 @@ let S = {
   padron: [],            // [{id, nombre, area, orden}]
   catalogo: {},          // { SUF: {nombre, lugar, enc, tel} }
   periodos: {},          // { "2026-02": {label, areas:{ SUF:{asignado, rows:[{empId,monto}], ts, envios:[{tipo,ts}]} }} }
-  cfg: { concepto: DEF_CONCEPTO, fechaRecibo: "", msgSol: DEF_MSG_SOL, msgRec: DEF_MSG_REC, msgRem: DEF_MSG_REM }
+  cfg: { concepto: DEF_CONCEPTO, fechaRecibo: "", msgSol: DEF_MSG_SOL, msgRec: DEF_MSG_REC, msgRec1: DEF_MSG_REC1, msgRem: DEF_MSG_REM }
 };
 /* ── Deshacer: guarda el estado previo de cada cambio de esta sesión (hasta 30 pasos) ── */
 var undoPila = [], undoUlt = 0, undoQuieto = false;
@@ -926,13 +927,14 @@ function load(){
     .replace(/\s+/g," ").trim().toLowerCase();
   const defsMsg = { msgSol:[DEF_MSG_SOL,OLD_MSG_SOL,OLD_MSG_SOL2,OLD_MSG_SOL3,OLD_MSG_SOL4,OLD_MSG_SOL5],
                     msgRec:[DEF_MSG_REC,OLD_MSG_REC,OLD_MSG_REC2],
-                    msgRem:[DEF_MSG_REM,OLD_MSG_REM2,OLD_MSG_REM3] };
+                    msgRem:[DEF_MSG_REM,OLD_MSG_REM2,OLD_MSG_REM3],
+                    msgRec1:[DEF_MSG_REC1] };
   for(const k of Object.keys(defsMsg)){
     const c = cuerpoMsg(S.cfg[k]);
     if(!S.cfg[k] || defsMsg[k].slice(1).some(v => cuerpoMsg(v)===c)) S.cfg[k] = defsMsg[k][0];
   }
   /* si un mensaje personalizado empieza con un saludo fijo, se vuelve {saludo} automático */
-  for(const k of ["msgSol","msgRec","msgRem"]){
+  for(const k of ["msgSol","msgRec","msgRec1","msgRem"]){
     if(S.cfg[k]) S.cfg[k] = S.cfg[k].replace(/^(buen día|buenos días|buenas tardes|buenas noches)\s*[,.]?\s*/i, "{saludo}, ");
   }
   for(const pid of Object.keys(S.periodos)) if(S.periodos[pid] && S.periodos[pid].clave==="00100") delete S.periodos[pid].clave;
@@ -1045,20 +1047,23 @@ function mesMin(pid){
   const m = String(pid).match(/^(\d{4})-(\d{2})$/);
   return m ? MESES[+m[2]-1].toLowerCase() : String(pid);
 }
-function buildMsg(suf, pid, tipoFijo){
+function buildMsg(suf, pid, tipoFijo, empId){
   const tipo = tipoFijo || ui.msgTipo;
   const tpl = tipo==="rec" ? (S.cfg.msgRec||DEF_MSG_REC)
+            : tipo==="rec1" ? (S.cfg.msgRec1||DEF_MSG_REC1)
             : tipo==="rem" ? (S.cfg.msgRem||DEF_MSG_REM)
             : (S.cfg.msgSol||DEF_MSG_SOL);
   const c = S.catalogo[suf]||{};
   const ar = (S.periodos[pid] && S.periodos[pid].areas && S.periodos[pid].areas[suf]) || {};
+  let monto = +ar.asignado||0;
+  if(empId){ const r = (ar.rows||[]).find(r2 => r2.empId===empId); if(r) monto = +r.monto||0; }
   return String(tpl)
     .replace(/\{saludo\}/g, saludo())
     .replace(/\{encargado\}/g, (c.enc||"").trim())
     .replace(/\{area\}/g, nombreArea(suf))
     .replace(/\{periodo\}/g, perLabel(pid))
     .replace(/\{mes\}/g, mesMin(pid))
-    .replace(/\{monto\}/g, fmt$(+ar.asignado||0))
+    .replace(/\{monto\}/g, fmt$(monto))
     .replace(/\{mañana\}|\{manana\}/gi, esNoche() ? "mañana por favor" : "")
     .replace(/ {2,}/g, " ")
     .replace(/\s+,/g, ",");
@@ -2013,7 +2018,7 @@ async function enviarPdfArea(suf, empOnly){
   pdfPendiente = {
     file: new File([r.blob], nombre, {type:"application/pdf"}),
     blob: r.blob, nombre, suf, n: r.n,
-    msg: buildMsg(suf, ui.perSel, "rec"), /* siempre la plantilla de RECIBOS, sin importar qué modal se abrió antes */
+    msg: buildMsg(suf, ui.perSel, empOnly ? "rec1" : "rec", empOnly||null), /* recibos en plural, o EL recibo si va uno solo */
     tel: telOk(tel) ? tel : ""
   };
   pdfPendiente.sub = (empOnly && r.items[0] ? "Solo "+r.items[0].nombre : r.n+" recibos")+" · "+nombreArea(suf);
@@ -2283,6 +2288,8 @@ function cfg_mensajes(){
     '<textarea id="msgRemT" rows="2" style="font-size:13px">'+esc(S.cfg.msgRem||DEF_MSG_REM)+"</textarea>",
     '<label style="margin-top:8px">3 · Avisar recibos</label>',
     '<textarea id="msgRecT" rows="2" style="font-size:13px">'+esc(S.cfg.msgRec||DEF_MSG_REC)+"</textarea>",
+    '<label style="margin-top:8px">4 · Un solo recibo (👥 por persona)</label>',
+    '<textarea id="msgRec1T" rows="2" style="font-size:13px">'+esc(S.cfg.msgRec1||DEF_MSG_REC1)+"</textarea>",
     '<p class="muted" style="margin-top:6px">Los teléfonos y nombres de los directores se editan con el ✎ en 📣 Avisar a directores (Administración).</p>',
   "</div>"
   ].join("");
@@ -4557,6 +4564,7 @@ document.addEventListener("input", ev => {
   if(ev.target.id==="ordTxt"){ const el = $("#ordPrev"); if(el) el.innerHTML = ordPrevHTML(ev.target.value); return; }
   if(ev.target.id==="msgSolT"){ S.cfg.msgSol = ev.target.value; save(); return; }
   if(ev.target.id==="msgRecT"){ S.cfg.msgRec = ev.target.value; save(); return; }
+  if(ev.target.id==="msgRec1T"){ S.cfg.msgRec1 = ev.target.value; save(); return; }
   if(ev.target.id==="msgRemT"){ S.cfg.msgRem = ev.target.value; save(); return; }
   if(ev.target.id==="buscar"){ ui.buscar = ev.target.value;
     clearTimeout(window.__bq);

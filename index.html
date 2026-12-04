@@ -2032,10 +2032,18 @@ function modalPdfListo(){
     "</div></div>",
     (comparte
       ? '<button class="btn wa full" style="margin-top:12px" data-act="pdfShare">📤 Compartir PDF + mensaje</button>'+
-        '<p class="muted" style="margin-top:5px">Va el PDF adjunto y este mensaje como texto. En la hoja de compartir elige WhatsApp y el contacto (no se puede preseleccionar). Si tu WhatsApp no pegara el texto, cópialo con ⧉ arriba.</p>'
+        '<p class="muted" style="margin-top:5px">Se adjunta el PDF y el mensaje va como texto — y al tocar, el mensaje <b>queda copiado</b>: si tu WhatsApp no lo pegara como pie del documento, mantén presionado el cuadro de escribir y <b>Pegar</b>.</p>'
       : ""),
-    (p.tel
-      ? '<button class="btn '+(comparte?"sec":"wa")+' full" style="margin-top:10px" data-act="pdfChatDl">💬 Abrir el chat de '+esc(quien)+" y descargar el PDF</button>"+
+    (p.tel && comparte
+      ? '<div class="card" style="padding:10px 12px;margin-top:12px"><b style="font-size:13px">🎯 Directo al chat de '+esc(quien)+', en dos toques</b>'+
+        '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:nowrap">'+
+          '<button class="btn sm '+(p.paso1?"ghost":"sec")+' grow" data-act="pdfPaso1">'+(p.paso1?"✓ 1º mensaje listo":"1º Mandar el MENSAJE")+"</button>"+
+          '<button class="btn sm '+(p.paso1?"wa":"ghost")+' grow" data-act="pdfPaso2">2º Compartir el PDF</button>'+
+        "</div>"+
+        '<p class="muted" style="margin-top:6px">Su chat se abre con el mensaje listo — solo tocas enviar —; regresas aquí, compartes el PDF y '+esc(quien)+' sale hasta arriba en recientes. Así llegan los dos, seguro, en cualquier versión de WhatsApp.</p></div>'
+      : ""),
+    (p.tel && !comparte
+      ? '<button class="btn wa full" style="margin-top:10px" data-act="pdfChatDl">💬 Abrir el chat de '+esc(quien)+" y descargar el PDF</button>"+
         '<p class="muted" style="margin-top:5px">Su chat se abre con el mensaje listo y el PDF queda en Descargas: adjúntalo con 📎 → Documento (sale al principio).</p>'
       : ""),
     '<button class="btn full ghost" style="margin-top:10px" data-act="pdfDescargar">⬇ Solo descargar el PDF</button>',
@@ -4254,7 +4262,22 @@ document.addEventListener("click", ev => {
   else if(act==="pdfShare"){
     if(pdfPendiente){
       const p = pdfPendiente;
+      try{ navigator.clipboard.writeText(p.msg).catch(()=>{}); }catch(e){} /* red de seguridad: pegar si el texto no llega */
       navigator.share({files:[p.file], text:p.msg, title:p.nombre})
+        .then(()=>{ logEnvio(p.suf, ui.perSel, "recibos"); cerrarYVolver(); const y=window.scrollY; render(); window.scrollTo(0,y); })
+        .catch(()=>{ /* canceló la hoja de compartir */ });
+    }
+  }
+  else if(act==="pdfPaso1"){
+    if(pdfPendiente && pdfPendiente.tel){
+      window.open(linkWa(pdfPendiente.tel, pdfPendiente.msg), "_blank", "noopener");
+      pdfPendiente.paso1 = true; modalPdfListo();
+    }
+  }
+  else if(act==="pdfPaso2"){
+    if(pdfPendiente){
+      const p = pdfPendiente;
+      navigator.share({files:[p.file], title:p.nombre})
         .then(()=>{ logEnvio(p.suf, ui.perSel, "recibos"); cerrarYVolver(); const y=window.scrollY; render(); window.scrollTo(0,y); })
         .catch(()=>{ /* canceló la hoja de compartir */ });
     }

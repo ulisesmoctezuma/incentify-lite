@@ -1417,7 +1417,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-07 · r1";
+const APP_VER = "2026-12-07 · r2";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -2757,6 +2757,61 @@ function filtraEmpVivo(){
   const vEl = $("#empVacio"); if(vEl) vEl.style.display = nVis ? "none" : "";
   const lb = $("#empLimpia"); if(lb) lb.style.display = (F.id||F.nombre||F.area||F.tot||Object.keys(F.m||{}).some(k=>F.m[k])) ? "" : "none";
 }
+/* ── Gráficas SVG propias: sin librerías, tematizadas y listas para modo oscuro ── */
+function nMax(v){
+  if(v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for(const m of [1, 2, 2.5, 5, 10]){ if(v <= m*p) return m*p; }
+  return 10*p;
+}
+function fmtComp(n){
+  n = +n || 0;
+  if(Math.abs(n) >= 1e6) return (n/1e6).toFixed(2).replace(/\.?0+$/, "")+" M";
+  if(Math.abs(n) >= 1e3) return new Intl.NumberFormat("es-MX",{maximumFractionDigits:0}).format(Math.round(n/1e3))+" k";
+  return new Intl.NumberFormat("es-MX",{maximumFractionDigits:0}).format(Math.round(n));
+}
+const SVG_TXT = 'font-family:Montserrat,Arial,sans-serif;fill:var(--muted)';
+function svgBarrasV(datos, color){
+  const W = 760, H = 250, L = 52, R = 10, T = 16, B = 34;
+  const pw = W - L - R, ph = H - T - B;
+  const dos = datos.some(d => d.val2 != null);
+  const max = nMax(Math.max(1, ...datos.map(d => Math.max(+d.val||0, +d.val2||0))));
+  let out = '<svg viewBox="0 0 '+W+" "+H+'" style="width:100%;height:auto;display:block">';
+  for(let i = 0; i <= 4; i++){
+    const yv = T + ph - ph*i/4;
+    out += '<line x1="'+L+'" y1="'+yv+'" x2="'+(W-R)+'" y2="'+yv+'" style="stroke:var(--line);stroke-width:1"/>';
+    out += '<text x="'+(L-6)+'" y="'+(yv+3.5)+'" text-anchor="end" style="font-size:10px;'+SVG_TXT+'">'+fmtComp(max*i/4)+"</text>";
+  }
+  const paso = pw / datos.length;
+  const bw = dos ? Math.min(26, paso*0.32) : Math.min(44, paso*0.56);
+  datos.forEach((d, i) => {
+    const cx = L + paso*(i+0.5);
+    const barra = (v, dx, col) => {
+      const h = ph * Math.min(1, (+v||0)/max);
+      return '<rect x="'+(cx+dx-bw/2)+'" y="'+(T+ph-h)+'" width="'+bw+'" height="'+h+'" rx="3" style="fill:'+col+'"><title>'+esc(d.lab)+": "+fmt$(+v||0)+"</title></rect>"+
+        ((+v||0) > 0 ? '<text x="'+(cx+dx)+'" y="'+(T+ph-h-4)+'" text-anchor="middle" style="font-size:9.5px;font-weight:700;'+SVG_TXT+'">'+fmtComp(v)+"</text>" : "");
+    };
+    out += dos ? barra(d.val, -bw*0.62, color)+barra(d.val2, bw*0.62, "#C3AB5C") : barra(d.val, 0, color);
+    out += '<text x="'+cx+'" y="'+(H-12)+'" text-anchor="middle" style="font-size:10.5px;font-weight:600;'+SVG_TXT+'">'+esc(d.lab)+"</text>";
+  });
+  return out+"</svg>";
+}
+function svgBarrasH(datos, color){
+  const W = 760, L = 232, R = 76, rh = 27;
+  const H = datos.length*rh + 8;
+  const pw = W - L - R;
+  const max = nMax(Math.max(1, ...datos.map(d => +d.val||0)));
+  let out = '<svg viewBox="0 0 '+W+" "+H+'" style="width:100%;height:auto;display:block">';
+  datos.forEach((d, i) => {
+    const y = 4 + i*rh;
+    const w = pw * Math.min(1, (+d.val||0)/max);
+    out += '<text x="'+(L-8)+'" y="'+(y+rh/2+3.5)+'" text-anchor="end" style="font-size:10.5px;font-weight:600;'+SVG_TXT+'">'+esc(d.lab)+(d.tit? "<title>"+esc(d.tit)+"</title>" : "")+"</text>";
+    out += '<rect x="'+L+'" y="'+(y+4)+'" width="'+Math.max(2, w)+'" height="'+(rh-9)+'" rx="3.5" style="fill:'+color+'"><title>'+esc(d.tit||d.lab)+": "+fmt$(+d.val||0)+"</title></rect>";
+    out += '<text x="'+(L+Math.max(2, w)+6)+'" y="'+(y+rh/2+3.5)+'" style="font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;'+SVG_TXT+'">'+new Intl.NumberFormat("es-MX",{maximumFractionDigits:0}).format(Math.round(+d.val||0))+"</text>";
+  });
+  return out+"</svg>";
+}
+const fuenteDe = t => '<p class="muted" style="margin:8px 0 0;font-size:11px">Fuente: '+t+"</p>";
 function renderAnalitica(){
   const pids = Object.keys(S.periodos).sort();
   if(!pids.length) return '<div class="banner info">Aún no hay períodos. Crea el primero en Administración (＋ Período) — puedes cargar también meses pasados para concentrar todo aquí.</div>';
@@ -2795,6 +2850,44 @@ function renderAnalitica(){
   out.push('<tr><td><b>Total ('+resume.length+' períodos)</b></td><td class="r num"><b>'+fmt$(tAsig)+'</b></td><td class="r num"><b>'+fmt$(tDist)+'</b></td><td colspan="3"></td></tr>');
   out.push("</tbody></table></div>");
   /* Matriz dirección × período (asignado) — últimos 6 meses */
+  /* ── GRÁFICAS ── */
+  const g12 = pids.slice(-12);
+  const serieMes = g12.map(pid => {
+    const per = S.periodos[pid];
+    let tot = 0; for(const x in (per.areas||{})) tot += +per.areas[x].asignado || 0;
+    return { lab: claveDe(pid), val: tot };
+  });
+  const conRec = g12.map(pid => {
+    const per = S.periodos[pid], vac = per.vac || {};
+    let rec = 0; for(const k in (vac.rec||{})) rec += +vac.rec[k] || 0;
+    const pct = Math.max(0, Math.min(100, +vac.pctSatq || 57))/100;
+    return { lab: claveDe(pid), val: rec, val2: rec ? Math.round(rec*pct) + (+vac.fondo||0) : 0 };
+  }).filter(d => d.val > 0);
+  if(!ui.anaPer || !S.periodos[ui.anaPer]) ui.anaPer = pids[pids.length-1];
+  const perG = S.periodos[ui.anaPer];
+  const dirsG = Object.keys(perG.areas||{})
+    .map(x => ({ suf: x, val: +perG.areas[x].asignado || 0 }))
+    .filter(d => d.val > 0)
+    .sort((a,b) => b.val - a.val)
+    .map(d => { const full = (posArea(d.suf)<99? posArea(d.suf)+". " : "")+(esRecaudadora(d.suf) ? nomRec(nombreArea(d.suf)) : nombreArea(d.suf)).toUpperCase();
+      return { lab: full.length > 34 ? full.slice(0, 33)+"…" : full, tit: nombreArea(d.suf), val: d.val }; });
+  ((perG.vac||{}).extra||[]).forEach(x => { if(+x.monto > 0) dirsG.push({ lab: String(x.nombre||"—").toUpperCase().slice(0, 34), tit: x.nombre, val: +x.monto }); });
+  out.push('<div class="section-t" style="margin-top:18px">Gráficas</div>');
+  out.push('<div class="card" style="padding:14px 16px 12px;margin-bottom:12px"><b style="font-size:13px">Σ distribuido por mes</b>'+
+    svgBarrasV(serieMes, "var(--vino)")+
+    fuenteDe("asignado por dirección de cada período guardado (Generales · 🧮 Distribución)."));
+  out.push('<div class="card" style="padding:14px 16px 12px;margin-bottom:12px"><div class="row" style="align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:13px" class="grow">Distribución por dirección</b>'+
+    '<select data-anaper style="width:auto">'+pids.slice().reverse().map(p=>'<option value="'+esc(p)+'"'+(p===ui.anaPer?" selected":"")+'>'+esc(perLabel(p))+"</option>").join("")+"</select></div>"+
+    (dirsG.length ? svgBarrasH(dirsG, "var(--vino)") : '<p class="muted">Este período no tiene distribución capturada.</p>')+
+    fuenteDe("distribución del período seleccionado, de mayor a menor (incluye renglones libres)."));
+  if(conRec.length){
+    out.push('<div class="card" style="padding:14px 16px 12px;margin-bottom:12px"><b style="font-size:13px">Recaudado vs disponible SATQ</b>'+
+      '<div class="row" style="gap:14px;margin:4px 0 0;font-size:11px"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--vino);margin-right:5px"></span>Recaudado</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#C3AB5C;margin-right:5px"></span>Disponible SATQ (con fondo)</span></div>'+
+      svgBarrasV(conRec, "var(--vino)")+
+      fuenteDe("🧮 Distribución mensual: RECAUDADO capturado, % SATQ y FONDO de cada mes."));
+  } else {
+    out.push('<div class="banner info" style="margin-bottom:12px">Captura el RECAUDADO en 🧮 Distribución y aquí aparecerá la comparativa Recaudado vs disponible SATQ.</div>');
+  }
   const ult = pids.slice(-6);
   const areas = areasDe().slice().sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b))
     .filter(x => ult.some(p => S.periodos[p].areas && S.periodos[p].areas[x] && (+S.periodos[p].areas[x].asignado||0)>0));
@@ -4702,6 +4795,7 @@ document.addEventListener("change", ev => {
     const y = window.scrollY; render(); window.scrollTo(0,y);
   }
   else if(t.dataset.empfsel !== undefined){ const F = ui.empF || (ui.empF = {m:{}}); F.area = t.value; filtraEmpVivo(); }
+  else if(t.dataset.anaper !== undefined){ ui.anaPer = t.value; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.fdirh !== undefined){ wiz.fDirH = t.value; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.asig !== undefined){
     const suf = t.dataset.asig, pid = ui.perSel;

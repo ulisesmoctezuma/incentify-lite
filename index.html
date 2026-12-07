@@ -1422,11 +1422,11 @@ function vacDe(pid){
   if(per.vac.pctSatq == null) per.vac.pctSatq = 57;
   return per.vac;
 }
-function nomRec(n){ return String(n).replace(/^direcci[oó]n de recaudaci[oó]n de /i, ""); }
+function nomRec(n){ return String(n).replace(/^direcci[oó]n\s+de\s+recaudaci[oó]n\s+de\s+/i, "").trim(); }
 function esRecaudadora(suf){
   const b = (S.cfg.vacBloques||{})[suf];
   if(b) return b === "rec";
-  return /^direcci[oó]n de recaudaci[oó]n de /i.test(nombreArea(suf));
+  return /^direcci[oó]n\s+de\s+recaudaci[oó]n\s+de\s+/i.test(String(nombreArea(suf)).trim());
 }
 function pidAnterior(pid){
   const pids = Object.keys(S.periodos).sort();
@@ -3582,16 +3582,19 @@ function modalNuevoPeriodo(){
   ].join(""));
 }
 function modalCatalogo(){
-  modal(['<h3>Catálogo de áreas</h3><p class="muted">Sufijo del ID → nombre del área (sale en el recibo) y lugar de la fecha.</p>',
+  modal(['<h3>Catálogo de áreas</h3><p class="muted">Sufijo del ID → nombre del área (sale en el recibo), lugar de la fecha y su bloque en el 🧮 Vaciado. Los cambios se guardan solos.</p>',
     areasDe().map(s => [
       '<div style="border-top:1px solid var(--line);padding:10px 0;margin-top:10px">',
       '<strong>'+esc(s)+"</strong>",
       '<div class="grid2" style="margin-top:6px">',
-        '<div><label>Área</label><input data-catE="'+s+'" data-k="nombre" value="'+esc(S.catalogo[s].nombre||"")+'"></div>',
-        '<div><label>Lugar</label><input data-catE="'+s+'" data-k="lugar" value="'+esc(S.catalogo[s].lugar||"")+'"></div>',
-        '<div><label>Posición (orden de los PDF)</label><input data-catE="'+s+'" data-k="pos" inputmode="numeric" value="'+esc(S.catalogo[s].pos!=null?S.catalogo[s].pos:99)+'"></div>',
-        '<div><label>Encargado(a)</label><input data-catE="'+s+'" data-k="enc" value="'+esc(S.catalogo[s].enc||"")+'" placeholder="Con quién chateas"></div>',
-        '<div><label>WhatsApp</label><input data-catE="'+s+'" data-k="tel" inputmode="tel" value="'+esc(S.catalogo[s].tel||"")+'" placeholder="983 000 0000"></div>',
+        '<div><label>Área</label><input data-cate="'+s+'" data-k="nombre" value="'+esc(S.catalogo[s].nombre||"")+'"></div>',
+        '<div><label>Lugar</label><input data-cate="'+s+'" data-k="lugar" value="'+esc(S.catalogo[s].lugar||"")+'"></div>',
+        '<div><label>Posición (orden de los PDF)</label><input data-cate="'+s+'" data-k="pos" inputmode="numeric" value="'+esc(S.catalogo[s].pos!=null?S.catalogo[s].pos:99)+'"></div>',
+        '<div><label>Encargado(a)</label><input data-cate="'+s+'" data-k="enc" value="'+esc(S.catalogo[s].enc||"")+'" placeholder="Con quién chateas"></div>',
+        '<div><label>WhatsApp</label><input data-cate="'+s+'" data-k="tel" inputmode="tel" value="'+esc(S.catalogo[s].tel||"")+'" placeholder="983 000 0000"></div>',
+        '<div><label>Bloque en el 🧮 Vaciado</label><select data-cate="'+s+'" data-k="bloque">'+
+          '<option value="rec"'+(esRecaudadora(s)?" selected":"")+'>DIRECCIÓN DE RECAUDACIÓN</option>'+
+          '<option value="est"'+(esRecaudadora(s)?"":" selected")+'>DIRECCIÓN ESTATAL DEL SATQ</option></select></div>',
       "</div></div>"
     ].join("")).join(""),
     '<button class="btn full" style="margin-top:14px" data-act="mClose">Listo</button>'
@@ -4649,12 +4652,16 @@ document.addEventListener("change", ev => {
   else if(t.dataset.wmap !== undefined){ wiz.map[t.dataset.wmap] = +t.value; wiz.parsed=null; render(); }
   else if(t.dataset.cat !== undefined){ wiz.catDraft[t.dataset.cat][t.dataset.k] = t.value; }
   else if(t.dataset.cath !== undefined){ wiz.catDraftH[t.dataset.cath][t.dataset.k] = t.value; }
-  else if(t.dataset.catE !== undefined){
-    let v = t.value;
-    if(t.dataset.k==="tel") v = normTel(v);
-    if(t.dataset.k==="pos"){ v = parseInt(v,10); if(isNaN(v)) v = 99; }
-    S.catalogo[t.dataset.catE][t.dataset.k] = v;
-    save();
+  else if(t.dataset.cate !== undefined){
+    const sufC = t.dataset.cate;
+    if(t.dataset.k==="bloque"){ S.cfg.vacBloques = S.cfg.vacBloques || {}; S.cfg.vacBloques[sufC] = t.value; save(); }
+    else {
+      let v = t.value;
+      if(t.dataset.k==="tel") v = normTel(v);
+      if(t.dataset.k==="pos"){ v = parseInt(v,10); if(isNaN(v)) v = 99; }
+      S.catalogo[sufC][t.dataset.k] = v;
+      save();
+    }
   }
   else if(t.dataset.match !== undefined){
     const m = wiz.matches[+t.dataset.match];
@@ -4746,6 +4753,15 @@ document.addEventListener("input", ev => {
   }
   if(dm.pega !== undefined){ pegaActualizaTotal(); return; }
   const dsV = ev.target.dataset || {};
+  if(dsV.cate !== undefined && ev.target.dataset.k !== "bloque"){
+    const sufC = dsV.cate;
+    let v = ev.target.value;
+    if(ev.target.dataset.k==="tel") v = normTel(v);
+    if(ev.target.dataset.k==="pos"){ v = parseInt(v,10); if(isNaN(v)) v = 99; }
+    S.catalogo[sufC][ev.target.dataset.k] = v;
+    save();
+    return;
+  }
   if(ev.target.id==="vPct" || dsV.vrec !== undefined || dsV.vdist !== undefined || dsV.vexn !== undefined || dsV.vexm !== undefined){
     const perV = S.periodos[ui.perSel]; if(!perV) return;
     const vacV = vacDe(ui.perSel);

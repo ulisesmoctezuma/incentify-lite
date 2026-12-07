@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-07 · r4";
+const APP_VER = "2026-12-07 · r5";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -1640,7 +1640,7 @@ function datosPortadas(pid){
     if(!rows.length) continue;
     const filas = rows.map((r, i) => {
       const e = empById(r.empId) || {};
-      return { n: i+1, idAnt: (e.idOrig && e.idOrig !== r.empId) ? e.idOrig : "", id: r.empId, noEmp: e.noEmp || "", nombre: String(e.nombre || r.empId).toUpperCase(), monto: +r.monto || 0 };
+      return { n: i+1, id: r.empId, nombre: String(e.nombre || r.empId).toUpperCase(), monto: +r.monto || 0 };
     });
     const dist = Math.round(filas.reduce((a,b)=>a+b.monto,0)*100)/100;
     out.push({ suf, lugar: String(lugarArea(suf) || nombreArea(suf)).toUpperCase(), filas, asig: +ar.asignado || 0, dist });
@@ -1679,13 +1679,11 @@ function drawPortada(pdf, d, pid){
   y += 4;
   /* tabla */
   const cols = [
-    { t:"#", x0:L, x1:26, a:"center" },
-    { t:"ID ANTERIOR", x0:26, x1:47, a:"center", k:"idAnt" },
-    { t:"ID", x0:47, x1:66, a:"center", k:"id" },
-    { t:"No. EMPLEADO", x0:66, x1:88, a:"center", k:"noEmp" },
-    { t:"NOMBRE", x0:88, x1:150, a:"left", k:"nombre" },
-    { t:"ASIGNADO "+mesC, x0:150, x1:174, a:"right" },
-    { t:"COMPROBADO "+mesC, x0:174, x1:R, a:"right" }
+    { t:"#", x0:L, x1:28, a:"center" },
+    { t:"ID", x0:28, x1:52, a:"center" },
+    { t:"NOMBRE", x0:52, x1:146, a:"left" },
+    { t:"ASIGNADO "+mesC, x0:146, x1:172, a:"right" },
+    { t:"COMPROBADO "+mesC, x0:172, x1:R, a:"right" }
   ];
   const headTabla = () => {
     pdf.setFillColor(185,0,62);
@@ -1707,13 +1705,11 @@ function drawPortada(pdf, d, pid){
     if(y > 262){ pdf.addPage("letter","portrait"); y = 20; headTabla(); pdf.setFontSize(9); }
     pdf.setFont("Mont","normal");
     pdf.text(String(f.n), (cols[0].x0+cols[0].x1)/2, y, {align:"center", baseline:"top"});
-    if(f.idAnt) pdf.text(String(f.idAnt), (cols[1].x0+cols[1].x1)/2, y, {align:"center", baseline:"top"});
-    pdf.text(String(f.id), (cols[2].x0+cols[2].x1)/2, y, {align:"center", baseline:"top"});
-    pdf.text(String(f.noEmp || "-"), (cols[3].x0+cols[3].x1)/2, y, {align:"center", baseline:"top"});
-    const nom = pdf.splitTextToSize(f.nombre, cols[4].x1-cols[4].x0-3)[0] || "";
-    pdf.text(nom, cols[4].x0+1.6, y, {baseline:"top"});
-    pdf.text(fmt$(f.monto), cols[5].x1-1.6, y, {align:"right", baseline:"top"});
-    pdf.text(fmt$(f.monto), cols[6].x1-1.6, y, {align:"right", baseline:"top"});
+    pdf.text(String(f.id), (cols[1].x0+cols[1].x1)/2, y, {align:"center", baseline:"top"});
+    const nom = pdf.splitTextToSize(f.nombre, cols[2].x1-cols[2].x0-3)[0] || "";
+    pdf.text(nom, cols[2].x0+1.6, y, {baseline:"top"});
+    pdf.text(fmt$(f.monto), cols[3].x1-1.6, y, {align:"right", baseline:"top"});
+    pdf.text(fmt$(f.monto), cols[4].x1-1.6, y, {align:"right", baseline:"top"});
     pdf.setDrawColor(228,228,228); pdf.setLineWidth(0.2);
     pdf.line(L, y+4.4, R, y+4.4);
     y += 5.6;
@@ -1738,14 +1734,14 @@ function docPortadas(){
     const res = [["G.E. RECIBIDOS: ", d.asig], ["G.E. DISTRIBUIDOS: ", d.dist], ["DIFERENCIA: ", dif]]
       .map(r => '<tr><td style="text-align:right;font-weight:bold;border:none;padding:1pt 4pt">'+r[0]+'</td><td style="text-align:right;border:none;padding:1pt 4pt;width:90pt">'+fmt$(r[1])+'</td><td style="text-align:right;border:none;padding:1pt 4pt;width:90pt">'+fmt$(r[1])+"</td></tr>").join("");
     const filas = d.filas.map(f =>
-      "<tr><td style='text-align:center'>"+f.n+"</td><td style='text-align:center'>"+esc(f.idAnt)+"</td><td style='text-align:center'>"+esc(f.id)+"</td><td style='text-align:center'>"+esc(f.noEmp||"-")+"</td><td>"+esc(f.nombre)+"</td><td style='text-align:right'>"+fmt$(f.monto)+"</td><td style='text-align:right'>"+fmt$(f.monto)+"</td></tr>").join("");
+      "<tr><td style='text-align:center'>"+f.n+"</td><td style='text-align:center'>"+esc(f.id)+"</td><td>"+esc(f.nombre)+"</td><td style='text-align:right'>"+fmt$(f.monto)+"</td><td style='text-align:right'>"+fmt$(f.monto)+"</td></tr>").join("");
     return '<div'+(i ? ' style="page-break-before:always"' : "")+'>'+
       '<p style="text-align:center;font-size:16pt;font-weight:bold;margin:0">LISTADO DE PERSONAL</p>'+
       '<p style="text-align:center;font-size:10pt;margin:2pt 0 10pt">'+esc(d.lugar)+"</p>"+
       '<table style="border:none;margin-left:auto;margin-right:0"><tr><td style="border:none"></td><td colspan="2" style="background:#FCDEDC;text-align:center;font-weight:bold;border:none;padding:3pt 8pt">'+esc(perU)+"</td></tr>"+res+"</table>"+
       '<table style="border-collapse:collapse;width:100%;margin-top:8pt;font-size:9pt">'+
         '<tr style="background:#B9003E;color:#fff;font-size:8pt;font-weight:bold">'+
-          "<td style='text-align:center'>#</td><td style='text-align:center'>ID ANTERIOR</td><td style='text-align:center'>ID</td><td style='text-align:center'>No. EMPLEADO</td><td style='text-align:center'>NOMBRE</td><td style='text-align:center'>ASIGNADO "+esc(mesC)+"</td><td style='text-align:center'>COMPROBADO "+esc(mesC)+"</td></tr>"+
+          "<td style='text-align:center'>#</td><td style='text-align:center'>ID</td><td style='text-align:center'>NOMBRE</td><td style='text-align:center'>ASIGNADO "+esc(mesC)+"</td><td style='text-align:center'>COMPROBADO "+esc(mesC)+"</td></tr>"+
         filas+"</table></div>";
   }).join("");
   const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Portadas</title>'+
@@ -1762,7 +1758,7 @@ function modalPortadas(){
       ? '<p style="margin-top:8px"><b>'+datos.length+"</b> dirección(es) · <b>"+nF+"</b> renglón(es).</p>"+
         '<button class="btn sec full" style="margin-top:10px" data-act="portadasPdf">⬇ PDF — todas las direcciones ('+datos.length+" portadas)</button>"+
         '<button class="btn ghost full" style="margin-top:8px" data-act="portadasDoc">⬇ Word (.doc) — editable, por si ajustas algo a mano</button>'+
-        '<p class="muted" style="margin-top:8px;font-size:11px">ID ANTERIOR sale del ID original con que se importó a la persona; No. EMPLEADO va con “-” (la app no captura número de nómina).</p>'
+        '<p class="muted" style="margin-top:8px;font-size:11px">COMPROBADO sale igual al asignado de cada renglón; en el Word puedes ajustar a mano lo que haga falta.</p>'
       : '<div class="banner info" style="margin-top:10px">Este período aún no tiene recibos individuales capturados.</div>'),
     '<button class="btn full ghost" style="margin-top:10px" data-act="mClose">Cerrar</button>'
   ].join(""));

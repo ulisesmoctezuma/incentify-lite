@@ -671,7 +671,6 @@ table.t td.r,table.t th.r{text-align:right}
 .pwver:hover{ color:var(--ink); }
 
 /* ── Teléfono: barra de navegación inferior ── */
-#main .pills:has([data-subrec]){ display:none; }
 #bottomnav{ display:none; }
 @media (max-width:899.98px), (pointer:coarse){
   #tabs{ display:none; }
@@ -1226,10 +1225,10 @@ const SB_IC = {
 function pintaSidebar(){
   const dyn = $("#sbDyn"); if(!dyn) return;
   const q = $("#quienSb"); if(q) q.textContent = SES.user ? (SES.user.nombre || SES.user.usuario) : "";
-  const act = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : (tab === "analitica" ? "ana" : "cfg");
+  const act = tab === "recibos" ? (ui.vac && !SOLO_LECTURA ? "gen" : "ind") : (tab === "analitica" ? "ana" : "cfg");
   const items = SOLO_LECTURA
-    ? [["ind", "Individuales"]]
-    : [["gen", "Generales"], ["ind", "Individuales"], ["ana", "Analítica"], ["cfg", "Configuración"]];
+    ? [["ind", "Recibos"]]
+    : [["gen", "Distribución"], ["ind", "Recibos"], ["ana", "Analítica"], ["cfg", "Configuración"]];
   dyn.innerHTML =
     (SOLO_LECTURA ? "" : '<button class="btn full" style="margin:2px 2px 14px" data-act="nuevoPer">＋ Período</button>') +
     '<nav class="sb-nav">' + items.map(([id, l]) =>
@@ -1257,11 +1256,11 @@ function marcaDeslizables(raiz){
 }
 function pintaBottomNav(){
   const bn = $("#bottomnav"); if(!bn) return;
-  const act = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : (tab === "analitica" ? "ana" : "cfg");
+  const act = tab === "recibos" ? (ui.vac && !SOLO_LECTURA ? "gen" : "ind") : (tab === "analitica" ? "ana" : "cfg");
   const b = (id, l) => '<button class="' + (act === id ? "on" : "") + '" data-sbnav="' + id + '">' + SB_IC[id] + "<span>" + l + "</span></button>";
   bn.innerHTML = SOLO_LECTURA
-    ? b("ind", "Individuales")
-    : b("gen", "Generales") + b("ind", "Individuales") +
+    ? b("ind", "Recibos")
+    : b("gen", "Distribución") + b("ind", "Recibos") +
       '<button class="fab" data-act="nuevoPer" title="Crear período">＋</button>' +
       b("ana", "Analítica") + b("cfg", "Ajustes");
 }
@@ -1271,15 +1270,13 @@ function renderTabs(){
     '<button class="'+(tab===id?"on":"")+'" data-tab="'+id+'">'+l+"</button>").join("");
 }
 const ENCABEZADOS = {
-  gen: ["Recibos generales", "La entrega del total a cada dirección, con un recibo por director"],
-  ind: ["Recibos individuales", "La distribución de cada dirección: palomitas, PDFs y comprobaciones"],
+  gen: ["Distribución", "La recaudación del mes y su distribución por dirección — tu machote de Excel, vivo"],
+  ind: ["Recibos", "Generales por dirección e individuales por persona: palomitas, PDFs y comprobaciones"],
   analitica: ["Analítica", "Cómo va cada período y cuánto se asigna por dirección"],
   config: ["Configuración", "Recibo, mensajes, padrón, usuarios y respaldo del sistema"]
 };
 function encabezadoPagina(){
-  if(tab === "recibos" && ui.vac && !SOLO_LECTURA)
-    return '<header class="pghead"><h2>Distribución mensual</h2><p>El concentrado GE del período — con tu mismo machote de Excel</p></header>';
-  const k = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : tab;
+  const k = tab === "recibos" ? (ui.vac && !SOLO_LECTURA ? "gen" : "ind") : tab;
   const e = ENCABEZADOS[k] || ENCABEZADOS.gen;
   return '<header class="pghead"><h2>' + e[0] + "</h2><p>" + e[1] + "</p></header>";
 }
@@ -1417,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-07 · r3";
+const APP_VER = "2026-12-07 · r4";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -1428,6 +1425,19 @@ function vacDe(pid){
   return per.vac;
 }
 function nomRec(n){ return String(n).replace(/^direcci[oó]n\s+de\s+recaudaci[oó]n\s+de\s+/i, "").trim(); }
+function reconciliaGenerales(pid){
+  const perR = S.periodos[pid];
+  if(!perR || !perR.generales || !perR.generales.length) return;
+  let tocado = false;
+  for(const sufR of areasDe()){
+    const filasR = perR.generales.filter(g => { const e = g.empId ? empById(g.empId) : null; return e && e.area === sufR; });
+    if(filasR.length === 1){
+      const aR = +(((perR.areas||{})[sufR]||{}).asignado) || 0;
+      if(+filasR[0].monto !== aR){ filasR[0].monto = aR; tocado = true; }
+    }
+  }
+  if(tocado){ save(); pillMsg("↺ Recibos generales alineados con la distribución"); }
+}
 function syncGeneralConAsignado(pid, suf){
   const per = S.periodos[pid]; if(!per || !per.generales) return;
   const filas = per.generales.filter(g => { const e = g.empId ? empById(g.empId) : null; return e && e.area === suf; });
@@ -1498,9 +1508,12 @@ function renderVaciado(){
     ? '<span class="tag ok">✓ asignado completo</span>'
     : (c.porAsignar > 0 ? '<span class="tag warn">faltan '+fmt$0(c.porAsignar)+' por asignar</span>'
                         : '<span class="tag err">te pasaste por '+fmt$0(-c.porAsignar)+"</span>");
+  const pidsV = Object.keys(S.periodos).sort().reverse();
   return ['<div class="row" style="gap:8px;margin-bottom:12px;align-items:center">',
-    '<button class="btn sm ghost" data-act="vacVolver">← Volver</button>',
-    '<h2 style="margin:0;font-size:17px" class="grow">🧮 Distribución — '+esc(perLabel(pid))+"</h2>",
+    '<div style="min-width:180px"><select id="perSelR">'+pidsV.map(p=>'<option value="'+p+'"'+(p===pid?" selected":"")+'>'+perLabel(p)+"</option>").join("")+"</select></div>",
+    '<button class="btn sm ghost" title="Crear período — cualquier mes y año, también retroactivo" data-act="nuevoPer">＋ Período</button>',
+    '<label class="btn sm ghost" title="Sube un Excel con TODAS las direcciones de un mes pasado (ID con sufijo, Nombre y Monto); los titulares de entonces se respetan" style="cursor:pointer">🗂<span class="soloesc"> Histórico</span><input type="file" accept=".xlsx,.xls,.csv" id="fHist" hidden></label>',
+    '<span class="grow"></span>',
     '<span id="vEstado">'+edo+"</span>",
     '<button class="btn sm '+(ed?"ok":"sec")+'" data-act="vacEditar">'+(ed? "✓ Listo" : "✎ Capturar / editar")+"</button>",
     '<button class="btn sm ghost" data-act="vacExcel">⬇ Excel</button>',
@@ -1617,6 +1630,143 @@ function vacPrintHtml(pid){
     '<div style="margin-top:14px;font-size:9px;color:#777">Generado en INCENTIFY LITE · '+esc(fechaLargaEs(hoyIso()))+"</div>",
   "</div>"].join("");
 }
+/* ══════ PORTADAS DE COMPROBACIÓN: el LISTADO DE PERSONAL por dirección (machote de Ulises) ══════ */
+function datosPortadas(pid){
+  const per = S.periodos[pid]; if(!per) return [];
+  const out = [];
+  for(const suf of areasDe()){
+    const ar = (per.areas||{})[suf]; if(!ar) continue;
+    const rows = (ar.rows||[]).filter(r => r.empId);
+    if(!rows.length) continue;
+    const filas = rows.map((r, i) => {
+      const e = empById(r.empId) || {};
+      return { n: i+1, idAnt: (e.idOrig && e.idOrig !== r.empId) ? e.idOrig : "", id: r.empId, noEmp: e.noEmp || "", nombre: String(e.nombre || r.empId).toUpperCase(), monto: +r.monto || 0 };
+    });
+    const dist = Math.round(filas.reduce((a,b)=>a+b.monto,0)*100)/100;
+    out.push({ suf, lugar: String(lugarArea(suf) || nombreArea(suf)).toUpperCase(), filas, asig: +ar.asignado || 0, dist });
+  }
+  return out;
+}
+function drawPortada(pdf, d, pid){
+  const PT = 25.4/72;
+  const mesC = mesCorto(pid), perU = perLabel(pid).toUpperCase();
+  const L = 18, R = 197.9;
+  let y = 20;
+  pdf.setTextColor(26,26,26);
+  pdf.setFont("Mont","bold"); pdf.setFontSize(16);
+  pdf.text("LISTADO DE PERSONAL", 215.9/2, y, {align:"center", baseline:"top"});
+  y += 16*1.25*PT;
+  pdf.setFont("Mont","normal"); pdf.setFontSize(10);
+  pdf.text(d.lugar, 215.9/2, y, {align:"center", baseline:"top"});
+  y += 10*1.3*PT + 4;
+  /* caja rosa con el período, a la derecha */
+  pdf.setFillColor(252,222,220);
+  pdf.rect(146, y, 51.9, 7.4, "F");
+  pdf.setFont("Mont","bold"); pdf.setFontSize(9);
+  pdf.text(perU, 146+51.9/2, y+3.7, {align:"center", baseline:"middle"});
+  y += 10.5;
+  /* resumen: RECIBIDOS / DISTRIBUIDOS / DIFERENCIA (asignado | comprobado) */
+  const dif = Math.round((d.asig - d.dist)*100)/100;
+  const filasR = [["G.E. RECIBIDOS: ", d.asig, d.asig], ["G.E. DISTRIBUIDOS: ", d.dist, d.dist], ["DIFERENCIA: ", dif, dif]];
+  pdf.setFontSize(9);
+  for(const fr of filasR){
+    pdf.setFont("Mont","bold");  pdf.text(fr[0], 145, y, {align:"right", baseline:"top"});
+    pdf.setFont("Mont","normal");
+    pdf.text(fmt$(fr[1]), 172, y, {align:"right", baseline:"top"});
+    pdf.text(fmt$(fr[2]), R, y, {align:"right", baseline:"top"});
+    y += 9*1.45*PT;
+  }
+  y += 4;
+  /* tabla */
+  const cols = [
+    { t:"#", x0:L, x1:26, a:"center" },
+    { t:"ID ANTERIOR", x0:26, x1:47, a:"center", k:"idAnt" },
+    { t:"ID", x0:47, x1:66, a:"center", k:"id" },
+    { t:"No. EMPLEADO", x0:66, x1:88, a:"center", k:"noEmp" },
+    { t:"NOMBRE", x0:88, x1:150, a:"left", k:"nombre" },
+    { t:"ASIGNADO "+mesC, x0:150, x1:174, a:"right" },
+    { t:"COMPROBADO "+mesC, x0:174, x1:R, a:"right" }
+  ];
+  const headTabla = () => {
+    pdf.setFillColor(185,0,62);
+    pdf.rect(L, y, R-L, 8.4, "F");
+    pdf.setFont("Mont","bold"); pdf.setFontSize(7.6); pdf.setTextColor(255,255,255);
+    for(const c of cols){
+      const cx = c.a==="left" ? c.x0+1.6 : (c.a==="right" ? c.x1-1.6 : (c.x0+c.x1)/2);
+      const al = { align:(c.a==="center"?"center":c.a), baseline:"middle" };
+      const dos = c.t.indexOf(" "+mesC);
+      if(dos > 0){ pdf.text(c.t.slice(0, dos), cx, y+2.9, al); pdf.text(mesC, cx, y+5.9, al); }
+      else pdf.text(c.t, cx, y+4.2, al);
+    }
+    pdf.setTextColor(26,26,26);
+    y += 8.4 + 1.8;
+  };
+  headTabla();
+  pdf.setFontSize(9);
+  for(const f of d.filas){
+    if(y > 262){ pdf.addPage("letter","portrait"); y = 20; headTabla(); pdf.setFontSize(9); }
+    pdf.setFont("Mont","normal");
+    pdf.text(String(f.n), (cols[0].x0+cols[0].x1)/2, y, {align:"center", baseline:"top"});
+    if(f.idAnt) pdf.text(String(f.idAnt), (cols[1].x0+cols[1].x1)/2, y, {align:"center", baseline:"top"});
+    pdf.text(String(f.id), (cols[2].x0+cols[2].x1)/2, y, {align:"center", baseline:"top"});
+    pdf.text(String(f.noEmp || "-"), (cols[3].x0+cols[3].x1)/2, y, {align:"center", baseline:"top"});
+    const nom = pdf.splitTextToSize(f.nombre, cols[4].x1-cols[4].x0-3)[0] || "";
+    pdf.text(nom, cols[4].x0+1.6, y, {baseline:"top"});
+    pdf.text(fmt$(f.monto), cols[5].x1-1.6, y, {align:"right", baseline:"top"});
+    pdf.text(fmt$(f.monto), cols[6].x1-1.6, y, {align:"right", baseline:"top"});
+    pdf.setDrawColor(228,228,228); pdf.setLineWidth(0.2);
+    pdf.line(L, y+4.4, R, y+4.4);
+    y += 5.6;
+  }
+}
+async function pdfPortadas(){
+  const pid = ui.perSel, datos = datosPortadas(pid);
+  if(!datos.length){ alert("Este período no tiene recibos individuales capturados: no hay portadas que armar."); return; }
+  if(!libsPdf()){ alert("El módulo de PDF no cargó; intenta de nuevo con conexión."); return; }
+  const pdf = new window.jspdf.jsPDF({unit:"mm", format:"letter", orientation:"portrait", compress:true});
+  if(!prepararFuentes(pdf)){ alert("No se pudieron preparar las fuentes del PDF."); return; }
+  datos.forEach((d, i) => { if(i) pdf.addPage("letter","portrait"); drawPortada(pdf, d, pid); });
+  descargarBlobComo(pdf.output("blob"), "PORTADAS_COMPROBACION_"+claveDe(pid)+".pdf");
+  closeModal();
+}
+function docPortadas(){
+  const pid = ui.perSel, datos = datosPortadas(pid);
+  if(!datos.length){ alert("Este período no tiene recibos individuales capturados: no hay portadas que armar."); return; }
+  const mesC = mesCorto(pid), perU = perLabel(pid).toUpperCase();
+  const pag = datos.map((d, i) => {
+    const dif = Math.round((d.asig - d.dist)*100)/100;
+    const res = [["G.E. RECIBIDOS: ", d.asig], ["G.E. DISTRIBUIDOS: ", d.dist], ["DIFERENCIA: ", dif]]
+      .map(r => '<tr><td style="text-align:right;font-weight:bold;border:none;padding:1pt 4pt">'+r[0]+'</td><td style="text-align:right;border:none;padding:1pt 4pt;width:90pt">'+fmt$(r[1])+'</td><td style="text-align:right;border:none;padding:1pt 4pt;width:90pt">'+fmt$(r[1])+"</td></tr>").join("");
+    const filas = d.filas.map(f =>
+      "<tr><td style='text-align:center'>"+f.n+"</td><td style='text-align:center'>"+esc(f.idAnt)+"</td><td style='text-align:center'>"+esc(f.id)+"</td><td style='text-align:center'>"+esc(f.noEmp||"-")+"</td><td>"+esc(f.nombre)+"</td><td style='text-align:right'>"+fmt$(f.monto)+"</td><td style='text-align:right'>"+fmt$(f.monto)+"</td></tr>").join("");
+    return '<div'+(i ? ' style="page-break-before:always"' : "")+'>'+
+      '<p style="text-align:center;font-size:16pt;font-weight:bold;margin:0">LISTADO DE PERSONAL</p>'+
+      '<p style="text-align:center;font-size:10pt;margin:2pt 0 10pt">'+esc(d.lugar)+"</p>"+
+      '<table style="border:none;margin-left:auto;margin-right:0"><tr><td style="border:none"></td><td colspan="2" style="background:#FCDEDC;text-align:center;font-weight:bold;border:none;padding:3pt 8pt">'+esc(perU)+"</td></tr>"+res+"</table>"+
+      '<table style="border-collapse:collapse;width:100%;margin-top:8pt;font-size:9pt">'+
+        '<tr style="background:#B9003E;color:#fff;font-size:8pt;font-weight:bold">'+
+          "<td style='text-align:center'>#</td><td style='text-align:center'>ID ANTERIOR</td><td style='text-align:center'>ID</td><td style='text-align:center'>No. EMPLEADO</td><td style='text-align:center'>NOMBRE</td><td style='text-align:center'>ASIGNADO "+esc(mesC)+"</td><td style='text-align:center'>COMPROBADO "+esc(mesC)+"</td></tr>"+
+        filas+"</table></div>";
+  }).join("");
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Portadas</title>'+
+    "<style>@page{size:215.9mm 279.4mm;margin:2cm 1.6cm} body{font-family:Montserrat,Arial,sans-serif;font-size:9pt} table td{border:0.5pt solid #ddd;padding:2pt 4pt}</style></head><body>"+pag+"</body></html>";
+  descargarBlobComo(new Blob(["\ufeff", html], {type:"application/msword"}), "PORTADAS_COMPROBACION_"+claveDe(pid)+".doc");
+  closeModal();
+}
+function modalPortadas(){
+  const pid = ui.perSel, datos = datosPortadas(pid);
+  const nF = datos.reduce((a,b)=>a+b.filas.length,0);
+  modal(['<h3>🗂 Portadas de comprobación</h3>',
+    '<p class="muted" style="margin-top:4px">El LISTADO DE PERSONAL de cada dirección de <b>'+esc(perLabel(pid))+"</b>, para encabezar el archivo de comprobaciones: título, lugar, G.E. recibidos/distribuidos/diferencia y la tabla con ID, nombre y montos asignado/comprobado.</p>",
+    (datos.length
+      ? '<p style="margin-top:8px"><b>'+datos.length+"</b> dirección(es) · <b>"+nF+"</b> renglón(es).</p>"+
+        '<button class="btn sec full" style="margin-top:10px" data-act="portadasPdf">⬇ PDF — todas las direcciones ('+datos.length+" portadas)</button>"+
+        '<button class="btn ghost full" style="margin-top:8px" data-act="portadasDoc">⬇ Word (.doc) — editable, por si ajustas algo a mano</button>'+
+        '<p class="muted" style="margin-top:8px;font-size:11px">ID ANTERIOR sale del ID original con que se importó a la persona; No. EMPLEADO va con “-” (la app no captura número de nómina).</p>'
+      : '<div class="banner info" style="margin-top:10px">Este período aún no tiene recibos individuales capturados.</div>'),
+    '<button class="btn full ghost" style="margin-top:10px" data-act="mClose">Cerrar</button>'
+  ].join(""));
+}
 function renderRecibos(){
   const pids = Object.keys(S.periodos).sort().reverse();
   if(!ui.perSel || !S.periodos[ui.perSel]) ui.perSel = pids[0] || "";
@@ -1631,14 +1781,11 @@ function renderRecibos(){
       pids.map(p => '<option value="'+p+'"'+(p===ui.perSel?" selected":"")+">"+perLabel(p)+"</option>").join(""),
       pids.length?"":'<option value="">—</option>',
     "</select></div>",
-    (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Crear período — cualquier mes y año, también retroactivo" data-act="nuevoPer">＋ Período</button>'),
-    (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Pegar los montos asignados desde tu Excel" data-act="pegaAsig">📋 Asignados</button>'),
     (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Fechas, concepto y muestra del recibo" data-act="cfgRec">⚙<span class="soloesc"> Recibo</span></button>'),
-    (SOLO_LECTURA ? "" : '<label class="btn sm ghost" title="Sube un Excel con TODAS las direcciones de un mes pasado (ID con sufijo, Nombre y Monto); los titulares de entonces se respetan" style="cursor:pointer">🗂<span class="soloesc"> Histórico</span><input type="file" accept=".xlsx,.xls,.csv" id="fHist" hidden></label>'),
-    (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="El concentrado del mes: recaudado, % SEFIPLAN/SATQ y la distribuci\u00f3n por direcci\u00f3n \u2014 exporta a Excel o imprime en PDF" data-act="vacAbrir">\ud83e\uddee<span class="soloesc"> Distribuci\u00f3n</span></button>'),
+    (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="La portada LISTADO DE PERSONAL de cada dirección, para archivar las comprobaciones del período — en Word o PDF" data-act="portadas">🗂<span class="soloesc"> Portadas</span></button>'),
   "</div>");
   if(!pids.length){
-    out.push('<div class="banner info" style="margin:4px 0 16px"><b>Bienvenido.</b> Crea el período del mes con el botón <b>＋</b> y pega los montos asignados de tu Excel con <b>📋 Asignados</b>; de ahí salen los recibos generales e individuales. ¿Traes meses pasados? Súbelos completos con <b>🗂 Histórico</b>.</div>');
+    out.push('<div class="banner info" style="margin:4px 0 16px"><b>Bienvenido.</b> Crea el período del mes con el botón <b>＋</b> y captura la recaudación y su reparto en <b>🧮 Distribución</b>; de ahí salen los recibos generales e individuales. ¿Traes meses pasados? Súbelos completos con <b>🗂 Histórico</b> (vive en Distribución).</div>');
   } else {
     const fGen = S.cfg.fechaGeneral || S.cfg.fechaRecibo;
     const fTxt = (fGen === S.cfg.fechaRecibo)
@@ -1653,6 +1800,10 @@ function renderRecibos(){
   "</div>");
   if(ui.subRec !== "ind"){
   /* Recibos generales: entrega del total a cada director */
+  const hayDist = per && Object.keys(per.areas||{}).some(x => (+per.areas[x].asignado||0) > 0);
+  if(per && !hayDist && !SOLO_LECTURA){
+    out.push('<div class="banner warn" style="margin-bottom:12px">La distribución de <b>'+esc(perLabel(ui.perSel))+'</b> aún no está capturada, y los recibos salen de ella. <button class="btn sm sec" style="margin-left:6px" data-act="irDist">🧮 Ir a Distribución</button></div>');
+  }
   if(per && !per.generales){
     out.push('<div class="card" style="padding:12px">',
       '<p class="muted" style="margin-bottom:10px">Los que firman los directores cuando recogen sus GE, antes de la distribución. Se arman con los asignados (titular = el 001 de cada dirección); puedes cambiar a la persona, el monto, o agregar filas extra — como el recibo de la asistente de la DG.</p>',
@@ -4202,8 +4353,8 @@ document.addEventListener("click", ev => {
   }
   if(t.dataset.sbnav){
     const v = t.dataset.sbnav;
-    if(v === "gen"){ tab = "recibos"; ui.subRec = "gen"; }
-    else if(v === "ind"){ tab = "recibos"; ui.subRec = "ind"; }
+    if(v === "gen"){ tab = "recibos"; ui.vac = 1; ui.vacEdit = false; reconciliaGenerales(ui.perSel); }
+    else if(v === "ind"){ tab = "recibos"; ui.vac = 0; }
     else if(v === "ana"){ tab = "analitica"; }
     else { tab = "config"; }
     wiz = null; render(); window.scrollTo(0, 0); return;
@@ -4281,9 +4432,7 @@ document.addEventListener("click", ev => {
   else if(act==="nuevoPerOk"){
     const pid = $("#npAno").value + "-" + String($("#npMes").value).padStart(2,"0");
     if(!S.periodos[pid]) S.periodos[pid] = {label:perLabel(pid), areas:{}};
-    ui.perSel = pid; save(); closeModal(); render();
-    /* al crear el período, de una vez la captura de asignados: todas las direcciones, un monto por renglón */
-    if(areasDe().length) modalPegaAsig();
+    ui.perSel = pid; ui.vac = 1; ui.vacEdit = true; tab = "recibos"; save(); closeModal(); render(); window.scrollTo(0, 0);
   }
   else if(act==="addRow") modalAddRow(t.dataset.suf);
   else if(act==="addRowOk"){
@@ -4545,23 +4694,12 @@ document.addEventListener("click", ev => {
     ui.dirSort = { k, d: (cur.k===k ? -(cur.d||1) : ((k==="tot" || /^\d{4}-\d{2}$/.test(k)) ? -1 : 1)) };
     const y = window.scrollY; render(); window.scrollTo(0,y);
   }
-  else if(act==="vacAbrir"){
-    ui.vac = 1; ui.vacEdit = false;
-    const perR = S.periodos[ui.perSel];
-    if(perR && perR.generales && perR.generales.length){
-      let tocado = false;
-      for(const sufR of areasDe()){
-        const filasR = perR.generales.filter(g => { const e = g.empId ? empById(g.empId) : null; return e && e.area === sufR; });
-        if(filasR.length === 1){
-          const aR = +(((perR.areas||{})[sufR]||{}).asignado) || 0;
-          if(+filasR[0].monto !== aR){ filasR[0].monto = aR; tocado = true; }
-        }
-      }
-      if(tocado){ save(); pillMsg("↺ Recibos generales alineados con la distribución"); }
-    }
-    render(); window.scrollTo(0,0);
-  }
+  else if(act==="vacAbrir"){ ui.vac = 1; ui.vacEdit = false; reconciliaGenerales(ui.perSel); render(); window.scrollTo(0,0); }
+  else if(act==="irDist"){ ui.vac = 1; render(); window.scrollTo(0,0); }
   else if(act==="vacVolver"){ ui.vac = 0; render(); }
+  else if(act==="portadas"){ modalPortadas(); }
+  else if(act==="portadasPdf"){ pdfPortadas(); }
+  else if(act==="portadasDoc"){ docPortadas(); }
   else if(act==="vacEditar"){ ui.vacEdit = !ui.vacEdit; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(act==="vacAdd"){ vacDe(ui.perSel).extra.push({ nombre:"", monto:0 }); save(); const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.vexdel !== undefined){ vacDe(ui.perSel).extra.splice(+t.dataset.vexdel, 1); save(); const y = window.scrollY; render(); window.scrollTo(0,y); }

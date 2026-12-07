@@ -1920,7 +1920,7 @@ function itemsGenerales(){
   for(const g of per.generales){
     const e = g.empId ? empById(g.empId) : null;
     if(!e || !(+g.monto>0)) continue;
-    items.push({id:e.id, nombre:e.nombre, suf:e.area, monto:+g.monto, periodo:periodoLargo(ui.perSel), _file:"RECIBOS_GENERALES_"+clave, _fecha: S.cfg.fechaGeneral || "", _gen:true, _area:(lugarArea(e.area)||"").toUpperCase()});
+    items.push({id:e.id, nombre:e.nombre, suf:e.area, monto:+g.monto, periodo:periodoLargo(ui.perSel), _file:"RECIBOS_GENERALES_"+clave, _fecha: S.cfg.fechaGeneral || "", _gen:true, _area:String(nombreArea(e.area)||"").toUpperCase()});
   }
   return items;
 }
@@ -2098,7 +2098,8 @@ function drawRecibo(pdf, it){
   pdf.setFont("Mont","normal");
   /* adscripción */
   pdf.setTextColor(26,26,26); pdf.setFontSize(9);
-  const areaLines = pdf.splitTextToSize(area, W);
+  const areaLines = pdf.splitTextToSize(area, it._gen ? 62 : W);
+  if(it._gen && areaLines.length > 1) y = 30.0 - (areaLines.length - 1) * 9 * 1.5 * PTmm / 2;
   for(const ln of areaLines){ pdf.text(ln, R, y, {align:"right", baseline:"top"}); y += 9*1.5*PTmm; }
   /* Bueno por */
   y += it._gen ? 9 : 7;
@@ -2113,12 +2114,12 @@ function drawRecibo(pdf, it){
     {t:", POR CONCEPTO DE ", b:false}
   ];
   const tplCon = String(it._gen ? (S.cfg.conceptoGen||DEF_CONCEPTO_GEN) : (S.cfg.concepto||DEF_CONCEPTO))
-    .replace(/\{\{\s*LUGAR\s*\}\}/g, lugar)
-    .replace(/\{\{\s*AREA\s*\}\}/g, String(nombreArea(it.suf)).toUpperCase());
-  const partes = tplCon.split(/\{\{\s*PERIODO\s*\}\}/);
-  for(let i=0;i<partes.length;i++){
-    if(partes[i]) runs.push({t:partes[i], b:false});
-    if(i<partes.length-1) runs.push({t:String(it.periodo), b:true});
+    .replace(/\{\{\s*LUGAR\s*\}\}/g, lugar);
+  const areaUp = String(nombreArea(it.suf)).toUpperCase();
+  for(const seg of tplCon.split(/(\{\{\s*AREA\s*\}\}|\{\{\s*PERIODO\s*\}\})/)){
+    if(/^\{\{\s*AREA/.test(seg)) runs.push({t:areaUp, b:true});
+    else if(/^\{\{\s*PERIODO/.test(seg)) runs.push({t:String(it.periodo), b:true});
+    else if(seg) runs.push({t:seg, b:false});
   }
   runs.push({t:".", b:false});
   pdf.setTextColor(26,26,26);
@@ -2442,7 +2443,7 @@ function reciboHTML(it){
   const monto = fmt$(it.monto) + (it._gen ? " M.N." : " MXN");
   const cuerpoConcepto = (it._gen ? (S.cfg.conceptoGen||DEF_CONCEPTO_GEN) : (S.cfg.concepto||DEF_CONCEPTO))
     .replace(/{{\s*LUGAR\s*}}/g, esc(lugar))
-    .replace(/{{\s*AREA\s*}}/g, esc(String(nombreArea(it.suf)).toUpperCase()))
+    .replace(/{{\s*AREA\s*}}/g, "<b>"+esc(String(nombreArea(it.suf)).toUpperCase())+"</b>")
     .replace(/{{\s*PERIODO\s*}}/g, "<b>"+esc(it.periodo)+"</b>");
   const fecha = fechaLargaEs(it._fecha || S.cfg.fechaRecibo || hoyIso());
   const fileTag = it._file || nombrePdf(it.suf, ui.perSel); // línea blanca invisible, como en el machote

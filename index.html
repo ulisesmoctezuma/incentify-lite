@@ -721,6 +721,7 @@ button.tag{cursor:pointer;font:inherit;appearance:none;-webkit-appearance:none}
   <div id="sbDyn" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
   <div class="sb-foot">
     <button data-act="salir" title="Cerrar sesión"><svg viewBox="0 0 24 24"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Cerrar sesión</button>
+    <div class="muted num" id="verSb" style="font-size:10px;padding:7px 6px 0;letter-spacing:.04em"></div>
   </div>
 </aside>
 <div class="appcol">
@@ -749,6 +750,7 @@ button.tag{cursor:pointer;font:inherit;appearance:none;-webkit-appearance:none}
       <svg viewBox="0 0 24 24" width="76" height="76"><rect x="2.5" y="3" width="19" height="4.6" rx="2.3" fill="var(--vino)"/><rect x="2.5" y="10.4" width="4.6" height="10.6" rx="2.3" fill="var(--vino)"/><rect x="9.7" y="10.4" width="4.6" height="10.6" rx="2.3" fill="var(--vino)"/><rect x="16.9" y="10.4" width="4.6" height="10.6" rx="2.3" fill="var(--vino)"/></svg>
       <div style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:26px;letter-spacing:.03em;color:var(--ink)">INCENTIFY <span style="font-size:12px;letter-spacing:.22em;border:2px solid var(--vino);color:var(--vino);border-radius:999px;padding:.22em .6em .18em .72em">LITE</span></div>
     </div>
+    <div class="muted num" id="verLg" style="position:fixed;bottom:10px;left:0;right:0;text-align:center;font-size:10px;letter-spacing:.04em"></div>
     <div class="card" id="loginPaso1">
       <label>Usuario</label><input id="lgU" autocomplete="username" autocapitalize="none">
       <label style="margin-top:10px">Contraseña</label><div class="pwbox"><input id="lgP" type="password" autocomplete="current-password"><button type="button" class="pwver" data-pw="lgP" aria-label="Mostrar u ocultar la contraseña" title="Mostrar / ocultar">👁</button></div>
@@ -1415,6 +1417,8 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
+const APP_VER = "2026-12-07 · r1";
+for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
   if(!per.vac) per.vac = { pctSatq: 57, rec: {}, extra: [] };
@@ -4444,7 +4448,22 @@ document.addEventListener("click", ev => {
     ui.dirSort = { k, d: (cur.k===k ? -(cur.d||1) : ((k==="tot" || /^\d{4}-\d{2}$/.test(k)) ? -1 : 1)) };
     const y = window.scrollY; render(); window.scrollTo(0,y);
   }
-  else if(act==="vacAbrir"){ ui.vac = 1; ui.vacEdit = false; render(); window.scrollTo(0,0); }
+  else if(act==="vacAbrir"){
+    ui.vac = 1; ui.vacEdit = false;
+    const perR = S.periodos[ui.perSel];
+    if(perR && perR.generales && perR.generales.length){
+      let tocado = false;
+      for(const sufR of areasDe()){
+        const filasR = perR.generales.filter(g => { const e = g.empId ? empById(g.empId) : null; return e && e.area === sufR; });
+        if(filasR.length === 1){
+          const aR = +(((perR.areas||{})[sufR]||{}).asignado) || 0;
+          if(+filasR[0].monto !== aR){ filasR[0].monto = aR; tocado = true; }
+        }
+      }
+      if(tocado){ save(); pillMsg("↺ Recibos generales alineados con la distribución"); }
+    }
+    render(); window.scrollTo(0,0);
+  }
   else if(act==="vacVolver"){ ui.vac = 0; render(); }
   else if(act==="vacEditar"){ ui.vacEdit = !ui.vacEdit; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(act==="vacAdd"){ vacDe(ui.perSel).extra.push({ nombre:"", monto:0 }); save(); const y = window.scrollY; render(); window.scrollTo(0,y); }

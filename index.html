@@ -1422,6 +1422,7 @@ function vacDe(pid){
   if(per.vac.pctSatq == null) per.vac.pctSatq = 57;
   return per.vac;
 }
+function nomRec(n){ return String(n).replace(/^direcci[oó]n de recaudaci[oó]n de /i, ""); }
 function esRecaudadora(suf){
   const b = (S.cfg.vacBloques||{})[suf];
   if(b) return b === "rec";
@@ -1467,7 +1468,7 @@ function renderVaciado(){
   const nA = suf => { const p = posArea(suf); return p < 99 ? p+". " : ""; };
   const inM = (val, attr, w) => '<input class="num" style="width:'+(w||110)+'px;text-align:right;padding:6px 8px;font-size:13px" '+attr+' value="'+(val? String(val) : "")+'" inputmode="decimal">';
   const celN = (id, txt) => '<td class="r num" id="'+id+'">'+txt+"</td>";
-  const filaR = f => '<tr><td>'+nA(f.suf)+"<b>"+esc(f.nombre).toUpperCase()+"</b>"+(ed? ' <button class="btn sm ghost" style="padding:2px 7px" title="Mandar esta dirección al bloque ESTATAL" data-vmove="'+esc(f.suf)+'">⇄</button>':"")+"</td>"+
+  const filaR = f => '<tr><td>'+nA(f.suf)+"<b>"+esc(nomRec(f.nombre)).toUpperCase()+"</b>"+(ed? ' <button class="btn sm ghost" style="padding:2px 7px" title="Mandar esta dirección al bloque ESTATAL" data-vmove="'+esc(f.suf)+'">⇄</button>':"")+"</td>"+
     '<td class="r num">'+(ed? inM(f.rec||"", 'data-vrec="'+esc(f.suf)+'"') : fmt$(f.rec))+"</td>"+
     celN("vAsig_"+f.suf, fmt$(f.asig))+celN("vPd_"+f.suf, fmtP2(c.pd(f.dist)))+
     '<td class="r num">'+(ed? inM(f.dist||"", 'data-vdist="'+esc(f.suf)+'"') : "<b>"+fmt$0(f.dist)+"</b>")+"</td>"+
@@ -1549,7 +1550,7 @@ function vacWb(pid){
   put(5,0,{v:"MONTO",t:"s"}); put(5,1,{t:"n", f:"ROUND(D5*B4,0)", z:M0}); put(5,2,{t:"n", f:"ROUND(D5*C4,0)", z:M0}); put(5,3,{t:"n", f:"C"+s1, z:M2});
   ["DIRECCIÓN DE RECAUDACIÓN","","RECAUDADO","ASIGNADO AL SATQ","% DISTRIBUCIÓN","DISTRIBUCIÓN DR","","REC ANTERIOR","ASIG AL SATQ ANTERIOR","DIST ANTERIOR"].forEach((h,i)=>{ if(h) put(7,i,{v:h,t:"s"}); }); merges.push("A7:B7");
   c.R.forEach((f,i)=>{ const r = d1+i;
-    put(r,0,{v:(posArea(f.suf)<99? posArea(f.suf)+". ":"")+f.nombre.toUpperCase(),t:"s"}); merges.push("A"+r+":B"+r);
+    put(r,0,{v:(posArea(f.suf)<99? posArea(f.suf)+". ":"")+nomRec(f.nombre).toUpperCase(),t:"s"}); merges.push("A"+r+":B"+r);
     put(r,2,{v:f.rec,t:"n",z:M2}); put(r,3,{t:"n",f:"C"+r+"*$C$4",z:M2}); put(r,4,{t:"n",f:"F"+r+"/$C$5",z:"0.00%"}); put(r,5,{v:f.dist,t:"n",z:M0});
     if(c.antP){ put(r,7,{v:f.recA,t:"n",z:M2}); put(r,8,{v:f.asigA,t:"n",z:M2}); put(r,9,{v:f.distA,t:"n",z:M0}); }
   });
@@ -1594,7 +1595,7 @@ function vacPrintHtml(pid){
     "<tr><td "+td+"><b>% ASIGNADO</b></td><td "+tdr+">"+fmtP2(1-c.pct)+"</td><td "+tdr+">"+fmtP2(c.pct)+"</td><td "+tdr+">100.00%</td><td "+tdb+' rowspan="2" valign="middle">'+fmt$0(c.porAsignar)+"</td></tr>",
     "<tr><td "+td+"><b>MONTO</b></td><td "+tdb+">"+fmt$0(c.totSef)+"</td><td "+tdb+">"+fmt$0(c.totSatq)+"</td><td "+tdb+">"+fmt$(c.totRec)+"</td></tr></table>",
     "<table "+tabla+"><tr><th "+th1+">DIRECCIÓN DE RECAUDACIÓN</th><th "+th1r+">RECAUDADO</th><th "+th1r+">ASIGNADO AL SATQ</th><th "+th2r+">% DISTRIBUCIÓN</th><th "+th2r+">DISTRIBUCIÓN DR</th></tr>",
-    c.R.map(f=>"<tr><td "+td+">"+(posArea(f.suf)<99? posArea(f.suf)+". ":"")+"<b>"+esc(f.nombre).toUpperCase()+"</b></td><td "+tdr+">"+fmt$(f.rec)+"</td><td "+tdr+">"+fmt$(f.asig)+"</td><td "+tdr+">"+fmtP2(c.pd(f.dist))+"</td><td "+tdb+">"+fmt$0(f.dist)+"</td></tr>").join(""),
+    c.R.map(f=>"<tr><td "+td+">"+(posArea(f.suf)<99? posArea(f.suf)+". ":"")+"<b>"+esc(nomRec(f.nombre)).toUpperCase()+"</b></td><td "+tdr+">"+fmt$(f.rec)+"</td><td "+tdr+">"+fmt$(f.asig)+"</td><td "+tdr+">"+fmtP2(c.pd(f.dist))+"</td><td "+tdb+">"+fmt$0(f.dist)+"</td></tr>").join(""),
     "<tr><td "+td+' style="border-top:2px solid #999"><b>SUBTOTAL</b></td><td '+tdb+">"+fmt$(c.sub1.rec)+"</td><td "+tdb+">"+fmt$(c.sub1.asig)+"</td><td "+tdb+">"+fmtP2(c.pd(c.sub1.dist))+"</td><td "+tdb+">"+fmt$0(c.sub1.dist)+"</td></tr></table>",
     "<table "+tabla+"><tr><th "+th1+">DIRECCIÓN ESTATAL DEL SATQ</th><th "+th2r+">% DISTRIBUCIÓN</th><th "+th2r+">DISTRIBUCIÓN DE’s</th></tr>",
     c.E.map(f=>"<tr><td "+td+">"+(posArea(f.suf)<99? posArea(f.suf)+". ":"")+"<b>"+esc(f.nombre).toUpperCase()+"</b></td><td "+tdr+">"+fmtP2(c.pd(f.dist))+"</td><td "+tdb+">"+fmt$0(f.dist)+"</td></tr>").join(""),

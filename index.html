@@ -614,7 +614,8 @@ table.t td.r,table.t th.r{text-align:right}
   text-align:center; font-weight:700; font-size:14pt; text-transform:uppercase; line-height:1.3;
 }
 @media print{
-  header.app,nav.tabs,main,.overlay{display:none!important}
+  header.app,nav.tabs,main,.overlay,#sidebar,#bottomnav{display:none!important}
+  .vacpr{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{background:#fff; padding:0; margin:0}
   #printArea{display:block!important}
   .recwrap{overflow:visible; padding:0}
@@ -702,6 +703,9 @@ button.tag{cursor:pointer;font:inherit;appearance:none;-webkit-appearance:none}
 .t .fRow th{padding:4px 6px}
 .t .fRow input,.t .fRow select{font-size:12px;padding:5px 7px;width:100%;min-width:56px}
 .t .fRow th.r input{text-align:right}
+
+/* Vaciado: el comparativo del mes anterior solo en pantalla ancha */
+@media (max-width:1180px){ .vacant{ display:none } }
 </style>
 </head>
 <body>
@@ -1271,6 +1275,8 @@ const ENCABEZADOS = {
   config: ["Configuración", "Recibo, mensajes, padrón, usuarios y respaldo del sistema"]
 };
 function encabezadoPagina(){
+  if(tab === "recibos" && ui.vac && !SOLO_LECTURA)
+    return '<header class="pghead"><h2>Vaciado mensual</h2><p>El concentrado de distribución GE del período — con tu mismo machote de Excel</p></header>';
   const k = tab === "recibos" ? (ui.subRec === "ind" ? "ind" : "gen") : tab;
   const e = ENCABEZADOS[k] || ENCABEZADOS.gen;
   return '<header class="pghead"><h2>' + e[0] + "</h2><p>" + e[1] + "</p></header>";
@@ -1408,11 +1414,202 @@ function sumRows(ar){
 }
 
 /* ════════════ TAB: RECIBOS ════════════ */
+/* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
+function vacDe(pid){
+  const per = S.periodos[pid];
+  if(!per.vac) per.vac = { pctSatq: 57, rec: {}, extra: [] };
+  per.vac.rec = per.vac.rec || {}; per.vac.extra = per.vac.extra || [];
+  if(per.vac.pctSatq == null) per.vac.pctSatq = 57;
+  return per.vac;
+}
+function esRecaudadora(suf){
+  const b = (S.cfg.vacBloques||{})[suf];
+  if(b) return b === "rec";
+  return /^direcci[oó]n de recaudaci[oó]n de /i.test(nombreArea(suf));
+}
+function pidAnterior(pid){
+  const pids = Object.keys(S.periodos).sort();
+  const i = pids.indexOf(pid);
+  return i > 0 ? pids[i-1] : null;
+}
+function vacCalc(pid){
+  const per = S.periodos[pid], vac = vacDe(pid);
+  const pct = Math.max(0, Math.min(100, +vac.pctSatq || 0)) / 100;
+  const antP = pidAnterior(pid), antPer = antP ? S.periodos[antP] : null;
+  const antVac = (antPer && antPer.vac) || {};
+  const antPct = antVac.pctSatq != null ? Math.max(0, Math.min(100, +antVac.pctSatq))/100 : 0.57;
+  const fila = suf => {
+    const rec = +((vac.rec||{})[suf]) || 0;
+    const dist = +(((per.areas||{})[suf]||{}).asignado) || 0;
+    const recA = +((antVac.rec||{})[suf]) || 0;
+    const distA = antPer ? (+(((antPer.areas||{})[suf]||{}).asignado)||0) : 0;
+    return { suf, nombre: nombreArea(suf), rec, asig: rec*pct, dist, recA, asigA: recA*antPct, distA };
+  };
+  const R = [], E = [];
+  for(const suf of areasDe()) (esRecaudadora(suf) ? R : E).push(fila(suf));
+  const X = (vac.extra||[]).map((x,i)=>({ i, nombre: x.nombre||"", dist: +x.monto||0 }));
+  const totRec = R.reduce((a,b)=>a+b.rec,0);
+  const totSatq = Math.round(totRec*pct);
+  const totSef = Math.round(totRec*(1-pct));
+  const sub1 = { rec: totRec, asig: R.reduce((a,b)=>a+b.asig,0), dist: R.reduce((a,b)=>a+b.dist,0),
+    recA: R.reduce((a,b)=>a+b.recA,0), asigA: R.reduce((a,b)=>a+b.asigA,0), distA: R.reduce((a,b)=>a+b.distA,0) };
+  const sub2 = { dist: E.reduce((a,b)=>a+b.dist,0) + X.reduce((a,b)=>a+b.dist,0), distA: E.reduce((a,b)=>a+b.distA,0) };
+  const totDist = sub1.dist + sub2.dist;
+  const pd = v => totSatq ? v/totSatq : 0;
+  return { per, vac, pct, antP, R, E, X, totRec, totSatq, totSef, sub1, sub2, totDist, porAsignar: Math.round(totSatq - totDist), pd };
+}
+const fmtP2 = v => (v*100).toFixed(2).replace(".", ".")+"%";
+const fmt$0 = n => "$"+new Intl.NumberFormat("es-MX",{maximumFractionDigits:0}).format(Math.round(+n||0));
+function renderVaciado(){
+  const pid = ui.perSel, c = vacCalc(pid), ed = !!ui.vacEdit;
+  const inM = (val, attr, w) => '<input class="num" style="width:'+(w||110)+'px;text-align:right;padding:6px 8px;font-size:13px" '+attr+' value="'+(val? String(val) : "")+'" inputmode="decimal">';
+  const celN = (id, txt) => '<td class="r num" id="'+id+'">'+txt+"</td>";
+  const filaR = f => '<tr><td><b>'+esc(f.nombre).toUpperCase()+"</b>"+(ed? ' <button class="btn sm ghost" style="padding:2px 7px" title="Mandar esta dirección al bloque ESTATAL" data-vmove="'+esc(f.suf)+'">⇄</button>':"")+"</td>"+
+    '<td class="r num">'+(ed? inM(f.rec||"", 'data-vrec="'+esc(f.suf)+'"') : fmt$(f.rec))+"</td>"+
+    celN("vAsig_"+f.suf, fmt$(f.asig))+celN("vPd_"+f.suf, fmtP2(c.pd(f.dist)))+
+    '<td class="r num">'+(ed? inM(f.dist||"", 'data-vdist="'+esc(f.suf)+'"') : "<b>"+fmt$0(f.dist)+"</b>")+"</td>"+
+    '<td class="r num vacant">'+fmt$(f.recA)+'</td><td class="r num vacant">'+fmt$(f.asigA)+'</td><td class="r num vacant">'+fmt$0(f.distA)+"</td></tr>";
+  const filaE = f => '<tr><td><b>'+esc(f.nombre).toUpperCase()+"</b>"+(ed? ' <button class="btn sm ghost" style="padding:2px 7px" title="Mandar esta dirección al bloque de RECAUDADORAS" data-vmove="'+esc(f.suf)+'">⇄</button>':"")+"</td>"+
+    celN("vPd_"+f.suf, fmtP2(c.pd(f.dist)))+
+    '<td class="r num">'+(ed? inM(f.dist||"", 'data-vdist="'+esc(f.suf)+'"') : "<b>"+fmt$0(f.dist)+"</b>")+"</td>"+
+    '<td class="r num vacant">'+fmt$0(f.distA)+"</td></tr>";
+  const filaX = x => '<tr><td>'+(ed? '<input style="width:100%;max-width:420px;padding:6px 8px;font-size:13px;text-transform:uppercase" data-vexn="'+x.i+'" value="'+esc(x.nombre)+'" placeholder="CONCEPTO (ej. MOBILIARIO Y EQUIPO)"> <button class="btn sm ghost" style="padding:2px 7px;color:var(--err)" title="Quitar renglón" data-vexdel="'+x.i+'">✕</button>' : "<b>"+esc(x.nombre||"—").toUpperCase()+"</b>")+"</td>"+
+    celN("vPdX_"+x.i, fmtP2(c.pd(x.dist)))+
+    '<td class="r num">'+(ed? inM(x.dist||"", 'data-vexm="'+x.i+'"') : "<b>"+fmt$0(x.dist)+"</b>")+"</td>"+
+    '<td class="r num vacant">—</td></tr>';
+  const thV = '<th style="background:var(--vino);color:#fff">', thD = '<th style="background:#C3AB5C;color:#fff">';
+  const edo = c.porAsignar === 0
+    ? '<span class="tag ok">✓ asignado completo</span>'
+    : (c.porAsignar > 0 ? '<span class="tag warn">faltan '+fmt$0(c.porAsignar)+' por asignar</span>'
+                        : '<span class="tag err">te pasaste por '+fmt$0(-c.porAsignar)+"</span>");
+  return ['<div class="row" style="gap:8px;margin-bottom:12px;align-items:center">',
+    '<button class="btn sm ghost" data-act="vacVolver">← Volver</button>',
+    '<h2 style="margin:0;font-size:17px" class="grow">🧮 Vaciado — '+esc(perLabel(pid))+"</h2>",
+    '<span id="vEstado">'+edo+"</span>",
+    '<button class="btn sm '+(ed?"ok":"sec")+'" data-act="vacEditar">'+(ed? "✓ Listo" : "✎ Capturar / editar")+"</button>",
+    '<button class="btn sm ghost" data-act="vacExcel">⬇ Excel</button>',
+    '<button class="btn sm ghost" data-act="vacPrint">🖨 Imprimir / PDF</button>',
+  "</div>",
+  '<p class="muted" style="margin:0 0 12px;font-size:12px">El mismo machote de tu hoja: capturas RECAUDADO y la DISTRIBUCIÓN de cada dirección (eso ES el asignado del mes — alimenta recibos y analítica); el resto se calcula solo. El Excel sale con tus fórmulas.</p>',
+  '<div class="card" style="padding:12px;margin-bottom:14px;max-width:620px"><div class="tblwrap"><table class="t"><thead><tr>'+thV+"CONCEPTO</th>"+thV+"% SEFIPLAN</th>"+thV+"% SATQ</th>"+thD+"TOTAL</th>"+thD+"POR ASIGNAR SATQ</th></tr></thead><tbody>",
+    '<tr><td><b>% ASIGNADO</b></td>'+celN("vSef", fmtP2(1-c.pct))+'<td class="r num">'+(ed? '<span style="white-space:nowrap">'+inM(c.vac.pctSatq, 'id="vPct"', 64)+" %</span>" : fmtP2(c.pct))+'</td><td class="r num">100.00%</td><td class="r num" rowspan="2" style="vertical-align:middle" id="vPorAsig"><b>'+fmt$0(c.porAsignar)+"</b></td></tr>",
+    '<tr><td><b>MONTO</b></td>'+celN("vMSef", fmt$0(c.totSef))+celN("vMSatq", fmt$0(c.totSatq))+celN("vMTot", fmt$(c.totRec))+"</tr>",
+  "</tbody></table></div></div>",
+  '<div class="tblwrap"><table class="t"><thead><tr>'+thV+"DIRECCIÓN DE RECAUDACIÓN</th>"+thV+"RECAUDADO</th>"+thV+"ASIGNADO AL SATQ</th>"+thD+"% DISTRIBUCIÓN</th>"+thD+"DISTRIBUCIÓN DR</th>"+thV.replace(">", ' class="vacant">')+"REC ANTERIOR</th>"+thV.replace(">", ' class="vacant">')+"ASIG ANTERIOR</th>"+thV.replace(">", ' class="vacant">')+"DIST ANTERIOR</th></tr></thead><tbody>",
+    c.R.map(filaR).join(""),
+    '<tr style="border-top:2px solid var(--lineM)"><td><b>SUBTOTAL</b></td>'+celN("vSub1Rec","<b>"+fmt$(c.sub1.rec)+"</b>")+celN("vSub1Asig","<b>"+fmt$(c.sub1.asig)+"</b>")+celN("vSub1Pd","<b>"+fmtP2(c.pd(c.sub1.dist))+"</b>")+celN("vSub1Dist","<b>"+fmt$0(c.sub1.dist)+"</b>")+'<td class="r num vacant">'+fmt$(c.sub1.recA)+'</td><td class="r num vacant">'+fmt$(c.sub1.asigA)+'</td><td class="r num vacant">'+fmt$0(c.sub1.distA)+"</td></tr>",
+  "</tbody></table></div>",
+  '<div class="tblwrap" style="margin-top:14px"><table class="t"><thead><tr>'+thV+"DIRECCIÓN ESTATAL DEL SATQ</th>"+thD+"% DISTRIBUCIÓN</th>"+thD+"DISTRIBUCIÓN DE’s</th>"+thV.replace(">", ' class="vacant">')+"DIST ANTERIOR</th></tr></thead><tbody>",
+    c.E.map(filaE).join(""),
+    c.X.map(filaX).join(""),
+    (ed? '<tr><td colspan="4"><button class="btn sm ghost" data-act="vacAdd">＋ Agregar renglón (concepto sin dirección, ej. MOBILIARIO Y EQUIPO)</button></td></tr>' : ""),
+    '<tr style="border-top:2px solid var(--lineM)"><td><b>SUBTOTAL</b></td>'+celN("vSub2Pd","<b>"+fmtP2(c.pd(c.sub2.dist))+"</b>")+celN("vSub2Dist","<b>"+fmt$0(c.sub2.dist)+"</b>")+'<td class="r num vacant">'+fmt$0(c.sub2.distA)+"</td></tr>",
+    '<tr style="background:var(--vinoBg)"><td><b>TOTAL GENERAL</b></td>'+celN("vTotPd","<b>"+fmtP2(c.pd(c.totDist))+"</b>")+celN("vTotDist","<b>"+fmt$0(c.totDist)+"</b>")+'<td class="vacant"></td></tr>',
+  "</tbody></table></div>",
+  '<div class="card" style="padding:10px 14px;margin-top:14px;max-width:320px"><table class="t"><tbody>',
+    '<tr><td><b>SATQ</b></td>'+celN("vMiniSatq", "<b>"+fmt$0(c.totSatq)+"</b>")+"</tr>",
+    '<tr><td><b>SEFIPLAN</b></td>'+celN("vMiniSef", fmt$0(c.totSef))+"</tr>",
+    '<tr><td><b>TOTAL</b></td>'+celN("vMiniTot", fmt$0(c.totRec))+"</tr>",
+  "</tbody></table></div>"].join("");
+}
+function vacPinta(){
+  const c = vacCalc(ui.perSel);
+  const set = (id, txt) => { const el = document.getElementById(id); if(el) el.innerHTML = txt; };
+  for(const f of c.R){ set("vAsig_"+f.suf, fmt$(f.asig)); set("vPd_"+f.suf, fmtP2(c.pd(f.dist))); }
+  for(const f of c.E) set("vPd_"+f.suf, fmtP2(c.pd(f.dist)));
+  for(const x of c.X) set("vPdX_"+x.i, fmtP2(c.pd(x.dist)));
+  set("vSef", fmtP2(1-c.pct));
+  set("vMSef", fmt$0(c.totSef)); set("vMSatq", fmt$0(c.totSatq)); set("vMTot", fmt$(c.totRec));
+  set("vPorAsig", "<b>"+fmt$0(c.porAsignar)+"</b>");
+  set("vSub1Rec","<b>"+fmt$(c.sub1.rec)+"</b>"); set("vSub1Asig","<b>"+fmt$(c.sub1.asig)+"</b>");
+  set("vSub1Pd","<b>"+fmtP2(c.pd(c.sub1.dist))+"</b>"); set("vSub1Dist","<b>"+fmt$0(c.sub1.dist)+"</b>");
+  set("vSub2Pd","<b>"+fmtP2(c.pd(c.sub2.dist))+"</b>"); set("vSub2Dist","<b>"+fmt$0(c.sub2.dist)+"</b>");
+  set("vTotPd","<b>"+fmtP2(c.pd(c.totDist))+"</b>"); set("vTotDist","<b>"+fmt$0(c.totDist)+"</b>");
+  set("vMiniSatq","<b>"+fmt$0(c.totSatq)+"</b>"); set("vMiniSef", fmt$0(c.totSef)); set("vMiniTot", fmt$0(c.totRec));
+  set("vEstado", c.porAsignar === 0 ? '<span class="tag ok">✓ asignado completo</span>'
+    : (c.porAsignar > 0 ? '<span class="tag warn">faltan '+fmt$0(c.porAsignar)+' por asignar</span>'
+                        : '<span class="tag err">te pasaste por '+fmt$0(-c.porAsignar)+"</span>"));
+}
+function vacWb(pid){
+  const c = vacCalc(pid);
+  const m = String(pid).slice(5,7), a = String(pid).slice(0,4);
+  const M2 = '_-"$"* #,##0.00_-;\\-"$"* #,##0.00_-;_-"$"* "-"??_-;_-@_-';
+  const M0 = '_-"$"* #,##0_-;\\-"$"* #,##0_-;_-"$"* "-"??_-;_-@_-';
+  const filas = [], merges = [], fin = {};
+  const put = (r, col, cell) => { fin[XLSX.utils.encode_cell({r:r-1, c:col})] = cell; };
+  const n1 = c.R.length, d1 = 8, s1 = d1 + n1;
+  const h2 = s1 + 2, d2 = h2 + 1, n2 = c.E.length + c.X.length, s2 = d2 + n2, tg = s2 + 1, mini = tg + 2;
+  put(1, 0, { v: "GASTOS DE EJECUCIÓN DE "+perLabel(pid).toUpperCase(), t: "s" }); merges.push("A1:F1");
+  ["CONCEPTO","% SEFIPLAN","% SATQ","TOTAL","POR ASIGNAR SATQ"].forEach((h,i)=>put(3,i,{v:h,t:"s"}));
+  put(4,0,{v:"% ASIGNADO",t:"s"}); put(4,1,{t:"n", f:"1-C4", z:"0.00%"}); put(4,2,{v:c.pct, t:"n", z:"0.00%"}); put(4,3,{t:"n", f:"B4+C4", z:"0.00%"});
+  put(4,4,{t:"n", f:"ROUND(C5-F"+tg+",0)", z:M0}); merges.push("E4:E5");
+  put(5,0,{v:"MONTO",t:"s"}); put(5,1,{t:"n", f:"ROUND(D5*B4,0)", z:M0}); put(5,2,{t:"n", f:"ROUND(D5*C4,0)", z:M0}); put(5,3,{t:"n", f:"C"+s1, z:M2});
+  ["DIRECCIÓN DE RECAUDACIÓN","","RECAUDADO","ASIGNADO AL SATQ","% DISTRIBUCIÓN","DISTRIBUCIÓN DR","","REC ANTERIOR","ASIG AL SATQ ANTERIOR","DIST ANTERIOR"].forEach((h,i)=>{ if(h) put(7,i,{v:h,t:"s"}); }); merges.push("A7:B7");
+  c.R.forEach((f,i)=>{ const r = d1+i;
+    put(r,0,{v:f.nombre.toUpperCase(),t:"s"}); merges.push("A"+r+":B"+r);
+    put(r,2,{v:f.rec,t:"n",z:M2}); put(r,3,{t:"n",f:"C"+r+"*$C$4",z:M2}); put(r,4,{t:"n",f:"F"+r+"/$C$5",z:"0.00%"}); put(r,5,{v:f.dist,t:"n",z:M0});
+    if(c.antP){ put(r,7,{v:f.recA,t:"n",z:M2}); put(r,8,{v:f.asigA,t:"n",z:M2}); put(r,9,{v:f.distA,t:"n",z:M0}); }
+  });
+  put(s1,0,{v:"SUBTOTAL",t:"s"}); merges.push("A"+s1+":B"+s1);
+  [["C",M2],["D",M2],["E","0.00%"],["F",M0],["H",M2],["I",M2],["J",M0]].forEach(p=>{
+    if((p[0]==="H"||p[0]==="I"||p[0]==="J") && !c.antP) return;
+    put(s1, XLSX.utils.decode_col(p[0]), {t:"n", f:"SUM("+p[0]+d1+":"+p[0]+(s1-1)+")", z:p[1]});
+  });
+  put(h2,0,{v:"DIRECCIÓN ESTATAL DEL SATQ",t:"s"}); merges.push("A"+h2+":D"+h2);
+  put(h2,4,{v:"% DISTRIBUCIÓN",t:"s"}); put(h2,5,{v:"DISTRIBUCIÓN DE’s",t:"s"}); if(c.antP) put(h2,9,{v:"DIST ANTERIOR",t:"s"});
+  c.E.concat(c.X.map(x=>({nombre:x.nombre, dist:x.dist, distA:null}))).forEach((f,i)=>{ const r = d2+i;
+    put(r,0,{v:(f.nombre||"—").toUpperCase(),t:"s"}); merges.push("A"+r+":D"+r);
+    put(r,4,{t:"n",f:"F"+r+"/$C$5",z:"0.00%"}); put(r,5,{v:f.dist,t:"n",z:M0});
+    if(c.antP && f.distA != null) put(r,9,{v:f.distA,t:"n",z:M0});
+  });
+  put(s2,0,{v:"SUBTOTAL",t:"s"}); merges.push("A"+s2+":D"+s2);
+  put(s2,4,{t:"n",f:"SUM(E"+d2+":E"+(s2-1)+")",z:"0.00%"}); put(s2,5,{t:"n",f:"SUM(F"+d2+":F"+(s2-1)+")",z:M0});
+  put(tg,0,{v:"TOTAL GENERAL",t:"s"}); merges.push("A"+tg+":D"+tg);
+  put(tg,4,{t:"n",f:"E"+s1+"+E"+s2,z:"0.00%"}); put(tg,5,{t:"n",f:"F"+s1+"+F"+s2,z:M0});
+  [["SATQ","ROUND(C5,0)"],["SEFIPLAN","ROUND(B5,0)"],["TOTAL","ROUND(D5,0)"]].forEach((p,i)=>{
+    put(mini+i,4,{v:p[0],t:"s"}); put(mini+i,5,{t:"n",f:p[1],z:M0});
+  });
+  fin["!ref"] = "A1:J"+(mini+3);
+  fin["!merges"] = merges.map(x=>XLSX.utils.decode_range(x));
+  fin["!cols"] = [16,16,14,16.5,14.7,16.8,4.3,16.8,14.5,18.5].map(w=>({wch:w}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, fin, "GE"+m+"-"+a);
+  return wb;
+}
+function vacPrintHtml(pid){
+  const c = vacCalc(pid);
+  const th1 = 'style="background:#B9003E;color:#fff;padding:5px 8px;font-size:10px;text-align:left"';
+  const th1r = 'style="background:#B9003E;color:#fff;padding:5px 8px;font-size:10px;text-align:right"';
+  const th2r = 'style="background:#C3AB5C;color:#fff;padding:5px 8px;font-size:10px;text-align:right"';
+  const td = 'style="padding:4px 8px;font-size:10.5px;border-bottom:1px solid #ddd"';
+  const tdr = 'style="padding:4px 8px;font-size:10.5px;border-bottom:1px solid #ddd;text-align:right;font-variant-numeric:tabular-nums"';
+  const tdb = tdr.replace("font-variant", "font-weight:700;font-variant");
+  const tabla = 'style="width:100%;border-collapse:collapse;margin-top:10px"';
+  return ['<div class="vacpr" style="font-family:Montserrat,Arial,sans-serif;padding:28px 34px;color:#111">',
+    '<div style="font-size:15px;font-weight:800">GASTOS DE EJECUCIÓN DE '+esc(perLabel(pid)).toUpperCase()+"</div>",
+    "<table "+tabla+' width="55%"><tr><th '+th1+">CONCEPTO</th><th "+th1r+">% SEFIPLAN</th><th "+th1r+">% SATQ</th><th "+th2r+">TOTAL</th><th "+th2r+">POR ASIGNAR SATQ</th></tr>",
+    "<tr><td "+td+"><b>% ASIGNADO</b></td><td "+tdr+">"+fmtP2(1-c.pct)+"</td><td "+tdr+">"+fmtP2(c.pct)+"</td><td "+tdr+">100.00%</td><td "+tdb+' rowspan="2" valign="middle">'+fmt$0(c.porAsignar)+"</td></tr>",
+    "<tr><td "+td+"><b>MONTO</b></td><td "+tdb+">"+fmt$0(c.totSef)+"</td><td "+tdb+">"+fmt$0(c.totSatq)+"</td><td "+tdb+">"+fmt$(c.totRec)+"</td></tr></table>",
+    "<table "+tabla+"><tr><th "+th1+">DIRECCIÓN DE RECAUDACIÓN</th><th "+th1r+">RECAUDADO</th><th "+th1r+">ASIGNADO AL SATQ</th><th "+th2r+">% DISTRIBUCIÓN</th><th "+th2r+">DISTRIBUCIÓN DR</th></tr>",
+    c.R.map(f=>"<tr><td "+td+"><b>"+esc(f.nombre).toUpperCase()+"</b></td><td "+tdr+">"+fmt$(f.rec)+"</td><td "+tdr+">"+fmt$(f.asig)+"</td><td "+tdr+">"+fmtP2(c.pd(f.dist))+"</td><td "+tdb+">"+fmt$0(f.dist)+"</td></tr>").join(""),
+    "<tr><td "+td+' style="border-top:2px solid #999"><b>SUBTOTAL</b></td><td '+tdb+">"+fmt$(c.sub1.rec)+"</td><td "+tdb+">"+fmt$(c.sub1.asig)+"</td><td "+tdb+">"+fmtP2(c.pd(c.sub1.dist))+"</td><td "+tdb+">"+fmt$0(c.sub1.dist)+"</td></tr></table>",
+    "<table "+tabla+"><tr><th "+th1+">DIRECCIÓN ESTATAL DEL SATQ</th><th "+th2r+">% DISTRIBUCIÓN</th><th "+th2r+">DISTRIBUCIÓN DE’s</th></tr>",
+    c.E.map(f=>"<tr><td "+td+"><b>"+esc(f.nombre).toUpperCase()+"</b></td><td "+tdr+">"+fmtP2(c.pd(f.dist))+"</td><td "+tdb+">"+fmt$0(f.dist)+"</td></tr>").join(""),
+    c.X.map(x=>"<tr><td "+td+"><b>"+esc(x.nombre||"—").toUpperCase()+"</b></td><td "+tdr+">"+fmtP2(c.pd(x.dist))+"</td><td "+tdb+">"+fmt$0(x.dist)+"</td></tr>").join(""),
+    "<tr><td "+td+' style="border-top:2px solid #999"><b>SUBTOTAL</b></td><td '+tdb+">"+fmtP2(c.pd(c.sub2.dist))+"</td><td "+tdb+">"+fmt$0(c.sub2.dist)+"</td></tr>",
+    '<tr style="background:#f7edf1"><td '+td+"><b>TOTAL GENERAL</b></td><td "+tdb+">"+fmtP2(c.pd(c.totDist))+"</td><td "+tdb+">"+fmt$0(c.totDist)+"</td></tr></table>",
+    "<table "+tabla+' width="34%"><tr><td '+td+"><b>SATQ</b></td><td "+tdb+">"+fmt$0(c.totSatq)+"</td></tr>",
+    "<tr><td "+td+"><b>SEFIPLAN</b></td><td "+tdr+">"+fmt$0(c.totSef)+"</td></tr>",
+    "<tr><td "+td+"><b>TOTAL</b></td><td "+tdb+">"+fmt$0(c.totRec)+"</td></tr></table>",
+    '<div style="margin-top:14px;font-size:9px;color:#777">Generado en INCENTIFY LITE · '+esc(fechaLargaEs(hoyIso()))+"</div>",
+  "</div>"].join("");
+}
 function renderRecibos(){
   const pids = Object.keys(S.periodos).sort().reverse();
   if(!ui.perSel || !S.periodos[ui.perSel]) ui.perSel = pids[0] || "";
   if(!S.cfg.fechaRecibo) S.cfg.fechaRecibo = hoyIso();
   const per = S.periodos[ui.perSel];
+  if(ui.vac && per && !SOLO_LECTURA) return renderVaciado();
   const clave = per ? claveDe(ui.perSel) : "";
   let out = [];
   /* Barra compacta: el trabajo del mes al frente; lo que se configura una vez vive en ⚙ */
@@ -1425,6 +1622,7 @@ function renderRecibos(){
     (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Pegar los montos asignados desde tu Excel" data-act="pegaAsig">📋 Asignados</button>'),
     (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Fechas, concepto y muestra del recibo" data-act="cfgRec">⚙<span class="soloesc"> Recibo</span></button>'),
     (SOLO_LECTURA ? "" : '<label class="btn sm ghost" title="Sube un Excel con TODAS las direcciones de un mes pasado (ID con sufijo, Nombre y Monto); los titulares de entonces se respetan" style="cursor:pointer">🗂<span class="soloesc"> Histórico</span><input type="file" accept=".xlsx,.xls,.csv" id="fHist" hidden></label>'),
+    (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="El concentrado del mes: recaudado, % SEFIPLAN/SATQ y la distribuci\u00f3n por direcci\u00f3n \u2014 exporta a Excel o imprime en PDF" data-act="vacAbrir">\ud83e\uddee<span class="soloesc"> Vaciado</span></button>'),
   "</div>");
   if(!pids.length){
     out.push('<div class="banner info" style="margin:4px 0 16px"><b>Bienvenido.</b> Crea el período del mes con el botón <b>＋</b> y pega los montos asignados de tu Excel con <b>📋 Asignados</b>; de ahí salen los recibos generales e individuales. ¿Traes meses pasados? Súbelos completos con <b>🗂 Histórico</b>.</div>');
@@ -3880,7 +4078,7 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper],[data-empsort],[data-dirsort]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper],[data-empsort],[data-dirsort],[data-vexdel],[data-vmove]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
   if(t.dataset.pw){
@@ -4232,6 +4430,14 @@ document.addEventListener("click", ev => {
     ui.dirSort = { k, d: (cur.k===k ? -(cur.d||1) : ((k==="tot" || /^\d{4}-\d{2}$/.test(k)) ? -1 : 1)) };
     const y = window.scrollY; render(); window.scrollTo(0,y);
   }
+  else if(act==="vacAbrir"){ ui.vac = 1; ui.vacEdit = false; render(); window.scrollTo(0,0); }
+  else if(act==="vacVolver"){ ui.vac = 0; render(); }
+  else if(act==="vacEditar"){ ui.vacEdit = !ui.vacEdit; const y = window.scrollY; render(); window.scrollTo(0,y); }
+  else if(act==="vacAdd"){ vacDe(ui.perSel).extra.push({ nombre:"", monto:0 }); save(); const y = window.scrollY; render(); window.scrollTo(0,y); }
+  else if(t.dataset.vexdel !== undefined){ vacDe(ui.perSel).extra.splice(+t.dataset.vexdel, 1); save(); const y = window.scrollY; render(); window.scrollTo(0,y); }
+  else if(t.dataset.vmove !== undefined){ const sufM = t.dataset.vmove; S.cfg.vacBloques = S.cfg.vacBloques || {}; S.cfg.vacBloques[sufM] = esRecaudadora(sufM) ? "est" : "rec"; save(); const y = window.scrollY; render(); window.scrollTo(0,y); }
+  else if(act==="vacExcel"){ if(!needXLSX()) XLSX.writeFile(vacWb(ui.perSel), "DISTRIBUCION_GE_"+claveDe(ui.perSel)+".xlsx"); }
+  else if(act==="vacPrint"){ imprimirConTitulo(vacPrintHtml(ui.perSel), "DISTRIBUCION_GE_"+claveDe(ui.perSel)); }
   else if(act==="dirLimpia"){ ui.dirF = {m:{}}; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(act==="empLimpia"){ ui.empF = {m:{}}; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.empsort !== undefined){
@@ -4535,6 +4741,18 @@ document.addEventListener("input", ev => {
     return;
   }
   if(dm.pega !== undefined){ pegaActualizaTotal(); return; }
+  const dsV = ev.target.dataset || {};
+  if(ev.target.id==="vPct" || dsV.vrec !== undefined || dsV.vdist !== undefined || dsV.vexn !== undefined || dsV.vexm !== undefined){
+    const perV = S.periodos[ui.perSel]; if(!perV) return;
+    const vacV = vacDe(ui.perSel);
+    if(ev.target.id==="vPct") vacV.pctSatq = Math.max(0, Math.min(100, +String(ev.target.value).replace(",", ".") || 0));
+    else if(dsV.vrec !== undefined) vacV.rec[dsV.vrec] = parseMonto(ev.target.value) || 0;
+    else if(dsV.vdist !== undefined){ const sufV = dsV.vdist; if(!perV.areas[sufV]) perV.areas[sufV] = { asignado:0, rows:[] }; perV.areas[sufV].asignado = parseMonto(ev.target.value) || 0; }
+    else if(dsV.vexn !== undefined){ if(vacV.extra[+dsV.vexn]) vacV.extra[+dsV.vexn].nombre = ev.target.value; }
+    else { if(vacV.extra[+dsV.vexm]) vacV.extra[+dsV.vexm].monto = parseMonto(ev.target.value) || 0; }
+    save(); vacPinta();
+    return;
+  }
   if((ev.target.dataset||{}).dirf !== undefined){
     const F = ui.dirF || (ui.dirF = {m:{}});
     const k = ev.target.dataset.dirf;

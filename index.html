@@ -1447,6 +1447,8 @@ function vacCalc(pid){
   };
   const R = [], E = [];
   for(const suf of areasDe()) (esRecaudadora(suf) ? R : E).push(fila(suf));
+  const porPos = (a,b) => (posArea(a.suf)-posArea(b.suf)) || a.suf.localeCompare(b.suf);
+  R.sort(porPos); E.sort(porPos);
   const X = (vac.extra||[]).map((x,i)=>({ i, nombre: x.nombre||"", dist: +x.monto||0 }));
   const totRec = R.reduce((a,b)=>a+b.rec,0);
   const totSatq = Math.round(totRec*pct);

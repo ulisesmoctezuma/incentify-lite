@@ -1424,6 +1424,11 @@ function vacDe(pid){
   return per.vac;
 }
 function nomRec(n){ return String(n).replace(/^direcci[oó]n\s+de\s+recaudaci[oó]n\s+de\s+/i, "").trim(); }
+function syncGeneralConAsignado(pid, suf){
+  const per = S.periodos[pid]; if(!per || !per.generales) return;
+  const filas = per.generales.filter(g => { const e = g.empId ? empById(g.empId) : null; return e && e.area === suf; });
+  if(filas.length === 1) filas[0].monto = +(((per.areas||{})[suf]||{}).asignado) || 0;
+}
 function esRecaudadora(suf){
   const b = (S.cfg.vacBloques||{})[suf];
   if(b) return b === "rec";
@@ -4348,6 +4353,7 @@ document.addEventListener("click", ev => {
       if(!per.areas[suf]) per.areas[suf] = {asignado:0, rows:[]};
       per.areas[suf].asignado = Math.round(sums[suf]*100)/100;
     }
+    for(const suf of sufs) syncGeneralConAsignado(ui.perSel, suf);
     save(); closeModal(); render();
     pillMsg("✓ Asignados de "+sufs.length+" dirección(es) guardados");
   }
@@ -4431,7 +4437,7 @@ document.addEventListener("click", ev => {
   else if(t.dataset.fw !== undefined){ wiz.fW = (wiz.fW===t.dataset.fw ? "" : t.dataset.fw); const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.aeq !== undefined){
     const sfA = t.dataset.aeq, arA = (S.periodos[ui.perSel]||{areas:{}}).areas[sfA];
-    if(arA){ arA.asignado = Math.round(sumRows(arA)*100)/100; save(); const y = window.scrollY; render(); window.scrollTo(0,y); pillMsg("\u2713 Asignado de "+sfA+" = \u03a3 de sus recibos"); }
+    if(arA){ arA.asignado = Math.round(sumRows(arA)*100)/100; syncGeneralConAsignado(ui.perSel, sfA); save(); const y = window.scrollY; render(); window.scrollTo(0,y); pillMsg("\u2713 Asignado de "+sfA+" = \u03a3 de sus recibos"); }
   }
   else if(t.dataset.dirsort !== undefined){
     const k = t.dataset.dirsort, cur = ui.dirSort || {};
@@ -4769,7 +4775,7 @@ document.addEventListener("input", ev => {
     if(ev.target.id==="vPct") vacV.pctSatq = Math.max(0, Math.min(100, +String(ev.target.value).replace(",", ".") || 0));
     else if(ev.target.id==="vFondo") vacV.fondo = parseMonto(ev.target.value) || 0;
     else if(dsV.vrec !== undefined) vacV.rec[dsV.vrec] = parseMonto(ev.target.value) || 0;
-    else if(dsV.vdist !== undefined){ const sufV = dsV.vdist; if(!perV.areas[sufV]) perV.areas[sufV] = { asignado:0, rows:[] }; perV.areas[sufV].asignado = parseMonto(ev.target.value) || 0; }
+    else if(dsV.vdist !== undefined){ const sufV = dsV.vdist; if(!perV.areas[sufV]) perV.areas[sufV] = { asignado:0, rows:[] }; perV.areas[sufV].asignado = parseMonto(ev.target.value) || 0; syncGeneralConAsignado(ui.perSel, sufV); }
     else if(dsV.vexn !== undefined){ if(vacV.extra[+dsV.vexn]) vacV.extra[+dsV.vexn].nombre = ev.target.value; }
     else { if(vacV.extra[+dsV.vexm]) vacV.extra[+dsV.vexm].monto = parseMonto(ev.target.value) || 0; }
     save(); vacPinta();

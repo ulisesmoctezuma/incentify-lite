@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-07 · r7";
+const APP_VER = "2026-12-07 · r8";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -2438,7 +2438,7 @@ function drawRecibo(pdf, it){
   for(const ln of nomLines){ pdf.text(ln, 215.9/2, y, {align:"center", baseline:"top"}); y += 14*1.3*PTmm; }
   if(it._firmaTs){
     pdf.setFont("Mont","normal"); pdf.setFontSize(7.5); pdf.setTextColor(130,130,130);
-    pdf.text("Firmado electrónicamente en INCENTIFY LITE · "+new Date(it._firmaTs).toLocaleString("es-MX", {dateStyle:"long", timeStyle:"short"}), 215.9/2, y+1.2, {align:"center", baseline:"top"});
+    pdf.text("Firmado electrónicamente el "+new Date(it._firmaTs).toLocaleString("es-MX", {dateStyle:"long", timeStyle:"short"}), 215.9/2, y+1.2, {align:"center", baseline:"top"});
   }
 }
 async function generarPdfBlob(items, alAvanzar){

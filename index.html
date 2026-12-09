@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-07 · r8";
+const APP_VER = "2026-12-09 · r9";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -1649,6 +1649,7 @@ function datosPortadas(pid){
 }
 function drawPortada(pdf, d, pid){
   const PT = 25.4/72;
+  const pag0 = pdf.internal.getNumberOfPages();
   const mesC = mesCorto(pid), perU = perLabel(pid).toUpperCase();
   const L = 18, R = 197.9;
   let y = 20;
@@ -1713,6 +1714,17 @@ function drawPortada(pdf, d, pid){
     pdf.setDrawColor(228,228,228); pdf.setLineWidth(0.2);
     pdf.line(L, y+4.4, R, y+4.4);
     y += 5.6;
+  }
+  /* numeración al pie (derecha) cuando el área ocupa más de una hoja */
+  const pagF = pdf.internal.getNumberOfPages(), totH = pagF - pag0 + 1;
+  if(totH > 1){
+    for(let k = pag0; k <= pagF; k++){
+      pdf.setPage(k);
+      pdf.setFont("Mont","normal"); pdf.setFontSize(7.5); pdf.setTextColor(130,130,130);
+      pdf.text("Hoja "+(k - pag0 + 1)+" de "+totH, R, 271.5, {align:"right", baseline:"top"});
+    }
+    pdf.setTextColor(26,26,26);
+    pdf.setPage(pagF);
   }
 }
 async function pdfPortadas(){

@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-09 · r10";
+const APP_VER = "2026-12-09 · r11";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -1512,7 +1512,7 @@ function renderVaciado(){
   return ['<div class="row" style="gap:8px;margin-bottom:12px;align-items:center">',
     '<div style="min-width:180px"><select id="perSelR">'+pidsV.map(p=>'<option value="'+p+'"'+(p===pid?" selected":"")+'>'+perLabel(p)+"</option>").join("")+"</select></div>",
     '<button class="btn sm ghost" title="Crear período — cualquier mes y año, también retroactivo" data-act="nuevoPer">＋ Período</button>',
-    '<label class="btn sm ghost" title="Sube un Excel con TODAS las direcciones de un mes pasado (ID con sufijo, Nombre y Monto); los titulares de entonces se respetan" style="cursor:pointer">🗂<span class="soloesc"> Histórico</span><input type="file" accept=".xlsx,.xls,.csv" id="fHist" hidden></label>',
+    '<label class="btn sm ghost" title="Sube un Excel con TODAS las direcciones de meses pasados: un solo mes (ID, Nombre y Monto) o varios períodos de golpe (una columna por mes, ej. MAYO 2026, JUNIO 2026…); los titulares de entonces se respetan" style="cursor:pointer">🗂<span class="soloesc"> Histórico</span><input type="file" accept=".xlsx,.xls,.csv" id="fHist" hidden></label>',
     '<span class="grow"></span>',
     '<span id="vEstado">'+edo+"</span>",
     '<button class="btn sm '+(ed?"ok":"sec")+'" data-act="vacEditar">'+(ed? "✓ Listo" : "✎ Capturar / editar")+"</button>",
@@ -3382,6 +3382,35 @@ function renderExportar(){
 }
 
 /* ════════════ ASISTENTE DE CARGA (padrón y mensual) ════════════ */
+function pidDeHeader(h){
+  /* ¿El encabezado de una columna es un período? "MAYO 2026", "may-2026", "2026-05", "05/2026", fecha de Excel… → "2026-05" */
+  if(h == null) return "";
+  const sNum = String(h).trim();
+  if(/^\d{5}(\.\d+)?$/.test(sNum)){
+    const num = +sNum;
+    if(num > 20000 && num < 80000){
+      const dt = new Date(Math.round((num - 25569) * 86400000));
+      if(!isNaN(dt.getTime())) return dt.getUTCFullYear()+"-"+String(dt.getUTCMonth()+1).padStart(2,"0");
+    }
+  }
+  let t = String(h).toUpperCase();
+  try{ t = t.normalize("NFD").replace(/[̀-ͯ]/g, ""); }catch(e){}
+  t = t.replace(/\b(DE|DEL)\b/g, " ").replace(/[.,/\\_]+/g, "-").replace(/\s+/g, " ").trim();
+  if(!t) return "";
+  let m = t.match(/^(\d{4})\s*-?\s*(\d{1,2})$/);
+  if(m && +m[2] >= 1 && +m[2] <= 12) return m[1]+"-"+String(+m[2]).padStart(2,"0");
+  m = t.match(/^(\d{1,2})\s*-\s*(\d{4})$/);
+  if(m && +m[1] >= 1 && +m[1] <= 12) return m[2]+"-"+String(+m[1]).padStart(2,"0");
+  const AB = { ENE:1, FEB:2, MAR:3, ABR:4, MAY:5, JUN:6, JUL:7, AGO:8, SEP:9, SEPT:9, OCT:10, NOV:11, DIC:12 };
+  m = t.match(/^([A-ZN]{3,12})[\s-]*(\d{4})$/) || t.match(/^(\d{4})[\s-]*([A-ZN]{3,12})$/);
+  if(m){
+    const w = /^\d/.test(m[1]) ? m[2] : m[1], y = /^\d/.test(m[1]) ? m[1] : m[2];
+    const iM = MESES.indexOf(w);
+    const n = iM >= 0 ? iM+1 : (AB[w.slice(0,4)] || AB[w.slice(0,3)] || 0);
+    if(n) return y+"-"+String(n).padStart(2,"0");
+  }
+  return "";
+}
 function startWizard(type, file, extra){
   if(needXLSX()) return;
   readWorkbook(file, wb => {
@@ -3413,13 +3442,20 @@ function wizAutoMap(){
       id: guessCol(H,["ID","CLAVE","FOLIO"])
     };
   }
+  if(wiz.type==="historico"){
+    const perC = [];
+    H.forEach((h,i) => { const pid = pidDeHeader(h); if(pid) perC.push({ col:i, pid }); });
+    wiz.perCols = perC;
+    wiz.perSel = perC.map(x => x.col);
+    if(wiz.multiH === undefined) wiz.multiH = perC.length >= 2;
+  }
 }
 function renderWizard(){
   const esP = wiz.type==="padron";
   const esH = wiz.type==="historico";
   const H = wizHeaders();
   const out = ['<div class="row" style="margin-bottom:12px"><h2 style="font-size:16px" class="grow">'+
-    (esP ? "Cargar padrón maestro" : esH ? "🗂 Cargar período histórico — todas las direcciones en un Excel" : "Cargar Excel del director — <span style='color:var(--vino)'>"+esc(wiz.area)+"</span> · "+perLabel(wiz.periodo))+
+    (esP ? "Cargar padrón maestro" : esH ? "🗂 Cargar histórico — todas las direcciones; un mes, o varios períodos en columnas" : "Cargar Excel del director — <span style='color:var(--vino)'>"+esc(wiz.area)+"</span> · "+perLabel(wiz.periodo))+
     '</h2><button class="btn sm ghost" data-act="wizCancel">✕ Cancelar</button></div>'];
 
   /* Paso 1: hoja + fila de encabezados */
@@ -3457,7 +3493,16 @@ function renderWizard(){
     out.push('<div style="display:flex;align-items:flex-end;padding-bottom:6px"><p class="muted" style="font-size:12px;margin:0">Las filas sin monto se conservan en $0: la persona mantiene su ID y simplemente no genera recibo.</p></div>');
   }
   out.push("</div>");
-  if(esH){
+  if(esH && (wiz.perCols||[]).length){
+    out.push('<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px">',
+      '<label style="display:flex;gap:8px;align-items:center;font-weight:700;font-size:13px"><input type="checkbox" id="wMultiH"'+(wiz.multiH?" checked":"")+' style="width:auto"> Varios períodos en un archivo — una columna por mes ('+wiz.perCols.length+' detectada(s))</label>');
+    if(wiz.multiH){
+      out.push('<p class="muted" style="margin:6px 0 6px;font-size:12px">Cada columna palomeada se importa como su propio período; en este modo la columna «Monto» y el Mes/Año de abajo no se usan.</p>',
+        '<div class="row" style="gap:6px;flex-wrap:wrap">'+wiz.perCols.map(pc=>'<label class="tag" style="cursor:pointer;display:inline-flex;gap:5px;align-items:center;margin:0"><input type="checkbox" data-wpercol="'+pc.col+'"'+(wiz.perSel.indexOf(pc.col)>=0?" checked":"")+' style="width:auto;margin:0">'+esc(mesCorto(pc.pid))+' <span class="muted">col '+colLetter(pc.col)+"</span></label>").join("")+"</div>");
+    }
+    out.push("</div>");
+  }
+  if(esH && !(wiz.multiH && (wiz.perCols||[]).length)){
     const yNow = new Date().getFullYear();
     const anios = []; for(let a=yNow; a>=yNow-7; a--) anios.push(a);
     out.push('<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><label style="font-weight:700">¿De qué período es este archivo?</label><div class="grid2" style="margin-top:6px">',
@@ -3807,28 +3852,51 @@ function renderWizMensual3(){
    sin tocar al titular actual ni a los períodos de adelante. */
 function wizParseHist(){
   const m = wiz.map;
-  if(m.nombre<0 || m.monto<0 || m.id<0){ alert("Para un per\u00edodo hist\u00f3rico necesito tres columnas: ID (con sufijo, ej. 001-CZ), Nombre y Monto."); return; }
+  const multi = !!(wiz.multiH && (wiz.perCols||[]).length);
+  const colsSel = multi ? wiz.perCols.filter(pc => (wiz.perSel||[]).indexOf(pc.col) >= 0) : [];
+  if(multi){
+    if(m.nombre<0 || m.id<0){ alert("Para varios períodos necesito dos columnas: ID (con sufijo, ej. 001-CZ) y Nombre."); return; }
+    if(!colsSel.length){ alert("Palomea al menos una columna de período."); return; }
+    const vistosP = {};
+    for(const pc of colsSel){
+      if(vistosP[pc.pid]){ alert("Hay dos columnas con el mismo período ("+mesCorto(pc.pid)+"): deja palomeada solo una."); return; }
+      vistosP[pc.pid] = true;
+    }
+  } else if(m.nombre<0 || m.monto<0 || m.id<0){ alert("Para un período histórico necesito tres columnas: ID (con sufijo, ej. 001-CZ), Nombre y Monto."); return; }
   const out = []; let sinSuf = 0;
   for(let i=wiz.hr+1;i<wiz.rows.length;i++){
     const r = wiz.rows[i]||[];
     const nombre = String(r[m.nombre]==null?"":r[m.nombre]).trim();
     if(!nombre || rowIsTotal(nombre)) continue;
     const idTxt = String(r[m.id]==null?"":r[m.id]).trim().toUpperCase();
-    const mm = idTxt.match(/-\s*([A-Z\u00d1]{1,6})\s*$/);
+    const mm = idTxt.match(/-\s*([A-ZÑ]{1,6})\s*$/);
     if(!mm){ sinSuf++; continue; }
-    out.push({ nombre, monto: parseMonto(r[m.monto]), idTxt, suf: mm[1] });
+    if(multi){
+      const montos = {}; let suma = 0;
+      for(const pc of colsSel){ const v = parseMonto(r[pc.col]); if(v){ montos[pc.pid] = v; suma += v; } }
+      out.push({ nombre, monto: Math.round(suma*100)/100, montos, idTxt, suf: mm[1] });
+    } else {
+      out.push({ nombre, monto: parseMonto(r[m.monto]), idTxt, suf: mm[1] });
+    }
   }
-  if(!out.length){ alert("No encontr\u00e9 filas con ID v\u00e1lido (terminado en -SUFIJO, ej. 001-CZ) debajo de los encabezados."); return; }
+  if(!out.length){ alert("No encontré filas con ID válido (terminado en -SUFIJO, ej. 001-CZ) debajo de los encabezados."); return; }
   wiz.sinSuf = sinSuf;
   wiz.parsed = out;
-  wiz.pidH = wiz.anoH + "-" + String(wiz.mesH).padStart(2,"0");
+  wiz.multiOn = multi;
+  if(multi){
+    wiz.pidsH = colsSel.map(pc => pc.pid).sort();
+    wiz.pidH = wiz.pidsH[wiz.pidsH.length-1];
+  } else {
+    wiz.pidsH = null;
+    wiz.pidH = wiz.anoH + "-" + String(wiz.mesH).padStart(2,"0");
+  }
   const sufs = {};
   for(const f of out){ sufs[f.suf] = sufs[f.suf] || {n:0, suma:0}; sufs[f.suf].n++; sufs[f.suf].suma += f.monto; }
   wiz.sufsH = sufs;
   wiz.catDraftH = {};
   for(const s2 of Object.keys(sufs)) if(!S.catalogo[s2]){
     const sug = (typeof SUG_AREA !== "undefined" && SUG_AREA[s2]) || null;
-    wiz.catDraftH[s2] = { nombre: sug?sug[0]:"", lugar: sug?sug[1]:"Oth\u00f3n P. Blanco", pos: sug?sug[2]:99 };
+    wiz.catDraftH[s2] = { nombre: sug?sug[0]:"", lugar: sug?sug[1]:"Othón P. Blanco", pos: sug?sug[2]:99 };
   }
   buildMatchesHist();
   render();
@@ -3848,6 +3916,8 @@ function buildMatchesHist(){
 }
 function renderWizHist3(){
   const M = wiz.matches;
+  const multi = !!wiz.multiOn;
+  const tituloPer = multi ? wiz.pidsH.length+" períodos — "+mesCorto(wiz.pidsH[0])+" → "+mesCorto(wiz.pidsH[wiz.pidsH.length-1]) : perLabel(wiz.pidH);
   const act = M.filter(m=>!m.omitir);
   const nA = act.filter(m=>m.status==="auto").length, nS = act.filter(m=>m.status==="sug" && m.empId).length;
   const nAlta = act.filter(m=>!m.empId && m.alta).length;
@@ -3873,7 +3943,13 @@ function renderWizHist3(){
   for(const m of act){ porSufV[m.fa] = porSufV[m.fa] || {n:0, suma:0}; porSufV[m.fa].n++; porSufV[m.fa].suma += m.src.monto; }
   const sufs = Object.keys(porSufV).sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
   let previas = "";
-  const perEx = S.periodos[wiz.pidH];
+  if(multi){
+    const yaEx = wiz.pidsH.filter(p2 => S.periodos[p2]);
+    if(yaEx.length){
+      previas = '<div class="banner info" style="margin-bottom:10px"><b>'+yaEx.length+' de los períodos ya existe(n)</b> ('+yaEx.map(mesCorto).join(", ")+'): en cada uno, las direcciones que vengan en el archivo con monto se reemplazan y las demás se conservan tal cual.</div>';
+    }
+  }
+  const perEx = multi ? null : S.periodos[wiz.pidH];
   if(perEx && perEx.areas){
     const fuera = Object.keys(perEx.areas).filter(s2 => !porSufV[s2] && ((perEx.areas[s2].rows||[]).length || (+perEx.areas[s2].asignado||0)>0))
       .sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
@@ -3916,7 +3992,7 @@ function renderWizHist3(){
     "</div>"].join("");
   };
   return [
-    '<div class="step" id="paso3"><div class="head"><span class="nmb">3</span>Revisi\u00f3n \u2014 '+esc(perLabel(wiz.pidH))+'</div><div class="body">',
+    '<div class="step" id="paso3"><div class="head"><span class="nmb">3</span>Revisi\u00f3n \u2014 '+esc(tituloPer)+'</div><div class="body">',
     '<div class="row" style="gap:6px;margin-bottom:10px;align-items:center">',
       '<span class="tag num">\u03a3 '+fmt$(total)+"</span>",
       chip("", "todas ("+M.length+")", ""),
@@ -3931,7 +4007,7 @@ function renderWizHist3(){
     "</div>",
     ((fH||fD) ? '<div class="banner info" style="margin-bottom:10px">Viendo solo <b>'+((fH ? ({auto:"las que coinciden",sug:"las sugeridas por confirmar",alta:"las altas hist\u00f3ricas",pend:"las filas por decidir",dup:"las filas repetidas",om:"las omitidas"})[fH] : "todas")+(fD? (fH?" de ":"la direcci\u00f3n ")+fD : ""))+'</b> \u2014 toca el chip otra vez (o elige \u201cTodas las direcciones\u201d) para ver todo.</div>' : ""),
     previas,
-    '<div class="tblwrap" style="margin-bottom:10px"><table class="t"><thead><tr><th>Direcci\u00f3n</th><th class="r">Personas</th><th class="r">\u03a3 (ser\u00e1 el asignado)</th></tr></thead><tbody>'+
+    '<div class="tblwrap" style="margin-bottom:10px"><table class="t"><thead><tr><th>Direcci\u00f3n</th><th class="r">Personas</th><th class="r">'+(multi ? "Σ de todos los períodos" : "Σ (será el asignado)")+'</th></tr></thead><tbody>'+
       sufs.map(s2=>"<tr><td><b>"+esc(s2)+"</b> "+esc(nombreArea(s2))+"</td><td class='r num'>"+porSufV[s2].n+"</td><td class='r num'>"+fmt$(porSufV[s2].suma)+"</td></tr>").join("")+
     "</tbody></table></div>",
     (Object.keys(wiz.catDraftH).length ? '<div class="banner warn" style="margin-bottom:10px">Direcciones nuevas para el cat\u00e1logo \u2014 c\u00f3mo deben salir en recibos y anal\u00edtica:</div>'+
@@ -3945,23 +4021,33 @@ function renderWizHist3(){
     '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" id="wHistGen" checked style="width:auto"> Generar tambi\u00e9n los recibos GENERALES (una fila por direcci\u00f3n, con su \u03a3)</label>',
     (pend ? '<div class="banner warn" style="margin-top:12px">Te faltan <b>'+pend+'</b> fila(s) por decidir \u2014 toca el chip <b>por decidir</b> para verlas y am\u00e1rralas, dalas de alta como hist\u00f3ricas u om\u00edtelas.</div>' : ""),
     (nDup ? '<div class="banner warn" style="margin-top:12px"><b>'+nDup+'</b> fila(s) con la misma persona repetida (el cl\u00e1sico duplicado del BUSCARV): toca el chip <b>repetidas \u26a0</b>, deja la fila buena y omite \u2715 la otra.</div>' : ""),
-    '<button class="btn full ok" style="margin-top:12px" data-act="wizSaveHist"'+((pend||nDup)?" disabled":"")+'>\u2713 Importar '+esc(perLabel(wiz.pidH))+" ("+act.length+" filas \u00b7 "+fmt$(total)+")</button>",
+    '<button class="btn full ok" style="margin-top:12px" data-act="wizSaveHist"'+((pend||nDup)?" disabled":"")+'>\u2713 Importar '+esc(multi ? wiz.pidsH.length+" períodos" : perLabel(wiz.pidH))+" ("+act.length+" filas \u00b7 "+fmt$(total)+")</button>",
     "</div></div>"
   ].join("");
 }
-function wizSaveHist(){
+async function wizSaveHist(){
   for(const s2 of Object.keys(wiz.catDraftH)){
-    if(!String(wiz.catDraftH[s2].nombre||"").trim()){ alert("Ponle nombre al \u00e1rea nueva "+s2+" (sale en recibos y anal\u00edtica)."); return; }
+    if(!String(wiz.catDraftH[s2].nombre||"").trim()){ alert("Ponle nombre al área nueva "+s2+" (sale en recibos y analítica)."); return; }
   }
   const pend = wiz.matches.filter(m=>!m.omitir && !m.empId && !m.alta).length;
-  if(pend){ alert("Te faltan "+pend+" fila(s) por decidir (amarrar, alta hist\u00f3rica u omitir)."); return; }
+  if(pend){ alert("Te faltan "+pend+" fila(s) por decidir (amarrar, alta histórica u omitir)."); return; }
+  if(wiz.multiOn){
+    const hayAlgo = wiz.matches.some(m => !m.omitir && m.src.montos && Object.keys(m.src.montos).length);
+    if(!hayAlgo){ alert("Ninguna fila trae monto en los períodos palomeados."); return; }
+  }
   const usados = {};
   for(const m of wiz.matches){
     if(m.omitir || !m.empId) continue;
-    const k = m.fa+"\u00b7"+m.empId;
-    if(usados[k]){ const e = empById(m.empId); alert("En "+m.fa+", "+(e?e.nombre:m.empId)+" qued\u00f3 en m\u00e1s de una fila. Deja una y omite \u2715 las dem\u00e1s (chip \u00abrepetidas\u00bb)."); return; }
+    const k = m.fa+"·"+m.empId;
+    if(usados[k]){ const e = empById(m.empId); alert("En "+m.fa+", "+(e?e.nombre:m.empId)+" quedó en más de una fila. Deja una y omite ✕ las demás (chip «repetidas»)."); return; }
     usados[k] = true;
   }
+  /* re-sincronizar antes de aplicar: si otro dispositivo empujó algo, un 409 posterior
+     adoptaría el estado del servidor y la importación entera se perdería */
+  try{
+    const d0 = await api("estado.get");
+    if(d0.rev !== REV){ SOLO_LECTURA = d0.soloLectura; adoptarEstado(d0.rev, d0.estado); }
+  }catch(e){}
   const cntH = {};
   for(const e of S.padron) if(e.hist) cntH[e.area] = (cntH[e.area]||0)+1;
   let ordenMax = S.padron.reduce((x,e)=>Math.max(x, +e.orden||0), 0);
@@ -3979,35 +4065,63 @@ function wizSaveHist(){
     d.pos = parseInt(d.pos,10); if(isNaN(d.pos)) d.pos = 99;
     S.catalogo[s2] = Object.assign({}, S.catalogo[s2]||{}, d);
   }
-  const pid = wiz.pidH;
-  if(!S.periodos[pid]) S.periodos[pid] = { label: perLabel(pid), areas:{} };
-  const per = S.periodos[pid];
-  per.generales = per.generales || [];
   const concl = $("#wHistMarcas") ? $("#wHistMarcas").checked : true;
   const hacerGen = $("#wHistGen") ? $("#wHistGen").checked : true;
-  const porSuf = {};
-  for(const m of wiz.matches){ if(m.omitir || !m.empId) continue; (porSuf[m.fa] = porSuf[m.fa] || []).push(m); }
-  const sufsArchivo = Object.keys(porSuf);
-  for(const s2 of sufsArchivo){
-    const rows = porSuf[s2].map(m=>({empId:m.empId, monto:m.src.monto}));
-    const suma = Math.round(rows.reduce((x,r)=>x+(+r.monto||0),0)*100)/100;
-    const base = { asignado: suma, rows, ts: new Date().toISOString() };
-    if(concl){ base.entregado = true; base.envOk = true; base.firmado = true; base.solOk = true; base.remOk = true; }
-    per.areas[s2] = Object.assign({}, per.areas[s2]||{}, base);
-  }
-  if(hacerGen){
-    per.generales = per.generales.filter(g => { const e = g.empId ? empById(g.empId) : null; return !(e && sufsArchivo.indexOf(e.area)>=0); });
+  /* aplica un paquete de filas {empId, monto, idTxt, fa} a UN período */
+  const aplicaPer = (pid, lista) => {
+    if(!S.periodos[pid]) S.periodos[pid] = { label: perLabel(pid), areas:{} };
+    const per = S.periodos[pid];
+    per.generales = per.generales || [];
+    const porSuf = {};
+    for(const it of lista){ (porSuf[it.fa] = porSuf[it.fa] || []).push(it); }
+    const sufsArchivo = Object.keys(porSuf);
     for(const s2 of sufsArchivo){
-      const ms = porSuf[s2];
-      const dir = ms.find(m=>/^0*1\s*-/.test(m.src.idTxt||"")) || ms.slice().sort((a,b)=>b.src.monto-a.src.monto)[0];
-      const suma = Math.round(ms.reduce((x,m)=>x+(+m.src.monto||0),0)*100)/100;
-      if(dir && dir.empId) per.generales.push({ empId: dir.empId, monto: suma });
+      const rows = porSuf[s2].map(it => ({ empId: it.empId, monto: it.monto }));
+      const suma = Math.round(rows.reduce((x,r)=>x+(+r.monto||0),0)*100)/100;
+      const base = { asignado: suma, rows, ts: new Date().toISOString() };
+      if(concl){ base.entregado = true; base.envOk = true; base.firmado = true; base.solOk = true; base.remOk = true; }
+      per.areas[s2] = Object.assign({}, per.areas[s2]||{}, base);
     }
+    if(hacerGen){
+      per.generales = per.generales.filter(g => { const e = g.empId ? empById(g.empId) : null; return !(e && sufsArchivo.indexOf(e.area)>=0); });
+      for(const s2 of sufsArchivo){
+        const ms = porSuf[s2];
+        const dir = ms.find(it => /^0*1\s*-/.test(it.idTxt||"")) || ms.slice().sort((a,b)=>b.monto-a.monto)[0];
+        const suma = Math.round(ms.reduce((x,it)=>x+(+it.monto||0),0)*100)/100;
+        if(dir && dir.empId) per.generales.push({ empId: dir.empId, monto: suma });
+      }
+    }
+    return sufsArchivo.length;
+  };
+  const multi = !!wiz.multiOn;
+  let pidsHechos = [], tot = 0, nDirMax = 0;
+  if(multi){
+    for(const pid of wiz.pidsH){
+      const lista = [];
+      for(const m of wiz.matches){
+        if(m.omitir || !m.empId) continue;
+        const v = (m.src.montos||{})[pid];
+        if(v) lista.push({ empId: m.empId, monto: v, idTxt: m.src.idTxt, fa: m.fa });
+      }
+      if(!lista.length) continue;
+      nDirMax = Math.max(nDirMax, aplicaPer(pid, lista));
+      tot += lista.reduce((x,it)=>x+it.monto,0);
+      pidsHechos.push(pid);
+    }
+  } else {
+    const lista = wiz.matches.filter(m=>!m.omitir && m.empId).map(m => ({ empId: m.empId, monto: m.src.monto, idTxt: m.src.idTxt, fa: m.fa }));
+    nDirMax = aplicaPer(wiz.pidH, lista);
+    tot = lista.reduce((x,it)=>x+(+it.monto||0),0);
+    pidsHechos = [wiz.pidH];
   }
-  const nDir = sufsArchivo.length, tot = wiz.matches.reduce((x,m)=>x+(m.omitir||!m.empId?0:m.src.monto),0);
-  const lbl = per.label || pid;
-  save(); wiz = null; ui.perSel = pid; ui.genEdit = false; tab = "recibos"; ui.subRec = "gen"; render();
-  pillMsg("\ud83d\uddc2 "+lbl+" importado: "+nDir+" direcciones \u00b7 \u03a3 "+fmt$(tot)+(altas? " \u00b7 "+altas+" alta(s) hist\u00f3rica(s)" : ""), true);
+  tot = Math.round(tot*100)/100;
+  const pillTxt = multi
+    ? "🗂 "+pidsHechos.length+" período(s) importado(s): "+mesCorto(pidsHechos[0])+" → "+mesCorto(pidsHechos[pidsHechos.length-1])+" · Σ "+fmt$(tot)+(altas ? " · "+altas+" alta(s) histórica(s)" : "")
+    : "🗂 "+(S.periodos[wiz.pidH].label || wiz.pidH)+" importado: "+nDirMax+" direcciones · Σ "+fmt$(tot)+(altas ? " · "+altas+" alta(s) histórica(s)" : "");
+  const pidFin = pidsHechos[pidsHechos.length-1];
+  save(); wiz = null; if(pidFin) ui.perSel = pidFin; ui.genEdit = false; tab = "recibos"; ui.subRec = "gen"; render();
+  clearTimeout(pushTimer); pushTimer = null; empujarEstado();
+  pillMsg(pillTxt, true);
 }
 function wizSaveMes(){
   const usados = {};
@@ -5188,6 +5302,13 @@ document.addEventListener("change", ev => {
   else if(t.id==="fHist" && t.files[0]){ const fH = t.files[0]; t.value=""; startWizard("historico", fH, {}); }
   else if(t.id==="wMesH"){ wiz.mesH = +t.value; wiz.parsed = null; render(); }
   else if(t.id==="wAnoH"){ wiz.anoH = +t.value; wiz.parsed = null; render(); }
+  else if(t.id==="wMultiH"){ wiz.multiH = t.checked; wiz.parsed = null; render(); }
+  else if(t.dataset.wpercol !== undefined){
+    const cPC = +t.dataset.wpercol;
+    wiz.perSel = (wiz.perSel||[]).filter(x => x !== cPC);
+    if(t.checked) wiz.perSel.push(cPC);
+    wiz.parsed = null; render();
+  }
   else if(t.id==="fRestore" && t.files[0]) restaurar(t.files[0]);
   else if(t.id==="indArea") modalRecibosInd(t.value);
   else if(t.dataset.fscan !== undefined && t.files && t.files.length){ const fs = [...t.files]; const sufS = t.dataset.fscan; t.value=""; subirScans(sufS, fs); }

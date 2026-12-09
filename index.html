@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-09 · r12";
+const APP_VER = "2026-12-09 · r13";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -3389,10 +3389,11 @@ function histPlantilla(){
   const emps = S.padron.filter(e => !e.hist).slice().sort((a,b)=> (posArea(a.area)-posArea(b.area)) || a.area.localeCompare(b.area) || ((+a.orden||0)-(+b.orden||0)));
   if(!emps.length){ alert("Primero carga tu padrón (Configuración → Padrón)."); return; }
   const hoy = new Date();
+  const AB3 = ["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"];
   const mesesPl = [];
   for(let k = 6; k >= 1; k--){
     const d = new Date(hoy.getFullYear(), hoy.getMonth()-k, 1);
-    mesesPl.push(MESES[d.getMonth()]+" "+d.getFullYear());
+    mesesPl.push("ASIGNADO "+AB3[d.getMonth()]+"."+d.getFullYear());
   }
   const aoa = [["ID","NOMBRE","DIRECCIÓN"].concat(mesesPl)];
   for(const e of emps){
@@ -3407,7 +3408,8 @@ function histPlantilla(){
   pillMsg("⬇ Plantilla con "+emps.length+" empleado(s) — vacía los montos por mes (borra o agrega columnas a gusto) y súbela en 🗂 Histórico", true);
 }
 function pidDeHeader(h){
-  /* ¿El encabezado de una columna es un período? "MAYO 2026", "may-2026", "2026-05", "05/2026", fecha de Excel… → "2026-05" */
+  /* ¿El encabezado de una columna trae un período? "ASIGNADO FEB.2024", "MAYO 2026",
+     "may-2026", "2026-05", "05/2026", fecha de Excel… → "2026-05" */
   if(h == null) return "";
   const sNum = String(h).trim();
   if(/^\d{5}(\.\d+)?$/.test(sNum)){
@@ -3421,18 +3423,19 @@ function pidDeHeader(h){
   try{ t = t.normalize("NFD").replace(/[̀-ͯ]/g, ""); }catch(e){}
   t = t.replace(/\b(DE|DEL)\b/g, " ").replace(/[.,/\\_]+/g, "-").replace(/\s+/g, " ").trim();
   if(!t) return "";
-  let m = t.match(/^(\d{4})\s*-?\s*(\d{1,2})$/);
-  if(m && +m[2] >= 1 && +m[2] <= 12) return m[1]+"-"+String(+m[2]).padStart(2,"0");
-  m = t.match(/^(\d{1,2})\s*-\s*(\d{4})$/);
-  if(m && +m[1] >= 1 && +m[1] <= 12) return m[2]+"-"+String(+m[1]).padStart(2,"0");
   const AB = { ENE:1, FEB:2, MAR:3, ABR:4, MAY:5, JUN:6, JUL:7, AGO:8, SEP:9, SEPT:9, OCT:10, NOV:11, DIC:12 };
-  m = t.match(/^([A-ZN]{3,12})[\s-]*(\d{4})$/) || t.match(/^(\d{4})[\s-]*([A-ZN]{3,12})$/);
-  if(m){
-    const w = /^\d/.test(m[1]) ? m[2] : m[1], y = /^\d/.test(m[1]) ? m[1] : m[2];
-    const iM = MESES.indexOf(w);
-    const n = iM >= 0 ? iM+1 : (AB[w.slice(0,4)] || AB[w.slice(0,3)] || 0);
-    if(n) return y+"-"+String(n).padStart(2,"0");
-  }
+  const mesNum = w => { const i = MESES.indexOf(w); return i >= 0 ? i+1 : (AB[w.slice(0,4)] || AB[w.slice(0,3)] || 0); };
+  const pad2 = n => String(n).padStart(2, "0");
+  /* mes nombrado + año, en cualquier parte: "ASIGNADO FEB-2024", "GE MAYO 2026" */
+  let mm2; const reMA = /([A-ZN]{3,12})[\s-]+(\d{4})(?!\d)/g;
+  while((mm2 = reMA.exec(t))){ const n = mesNum(mm2[1]); if(n) return mm2[2]+"-"+pad2(n); }
+  const reAM = /(\d{4})[\s-]+([A-ZN]{3,12})/g;
+  while((mm2 = reAM.exec(t))){ const n = mesNum(mm2[2]); if(n) return mm2[1]+"-"+pad2(n); }
+  /* numéricos al final del encabezado: "2026-05", "05-2026", "ASIGNADO 02-2024" */
+  let m = t.match(/(?:^|[\s-])(\d{4})[\s-]+(\d{1,2})$/);
+  if(m && +m[2] >= 1 && +m[2] <= 12) return m[1]+"-"+pad2(+m[2]);
+  m = t.match(/(?:^|[\s-])(\d{1,2})[\s-]+(\d{4})$/);
+  if(m && +m[1] >= 1 && +m[1] <= 12) return m[2]+"-"+pad2(+m[1]);
   return "";
 }
 function startWizard(type, file, extra){
@@ -3470,7 +3473,15 @@ function wizAutoMap(){
     const perC = [];
     H.forEach((h,i) => { const pid = pidDeHeader(h); if(pid) perC.push({ col:i, pid }); });
     wiz.perCols = perC;
-    wiz.perSel = perC.map(x => x.col);
+    /* si vienen pares ASIGNADO/COMPROBADO del mismo mes, se preselecciona solo la de asignado */
+    const porPid = {};
+    for(const pc of perC){
+      const hTxt = String(H[pc.col]||"").toUpperCase();
+      const esComp = hTxt.indexOf("COMPROB") >= 0;
+      const cur = porPid[pc.pid];
+      if(!cur || (cur.esComp && !esComp)) porPid[pc.pid] = { col: pc.col, esComp };
+    }
+    wiz.perSel = Object.keys(porPid).map(k => porPid[k].col);
     if(wiz.multiH === undefined) wiz.multiH = perC.length >= 2;
   }
 }

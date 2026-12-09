@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-09 · r14";
+const APP_VER = "2026-12-09 · r15";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -3540,7 +3540,8 @@ function renderWizard(){
   if(esH && !(wiz.multiH && (wiz.perCols||[]).length)){
     const yNow = new Date().getFullYear();
     const anios = []; for(let a=yNow; a>=yNow-7; a--) anios.push(a);
-    out.push('<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><label style="font-weight:700">¿De qué período es este archivo?</label><div class="grid2" style="margin-top:6px">',
+    out.push('<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><label style="font-weight:700">¿De qué período es este archivo?</label>'+
+      '<p class="muted" style="margin:4px 0 0;font-size:12px">Solo para archivos de UN mes. Si el tuyo trae varios meses en columnas (ej. ASIGNADO ENE.2023, ASIGNADO FEB.2023…), arriba aparece «Varios períodos en un archivo» y este mes/año no se usa; si no apareció, revisa que los encabezados traigan mes y año.</p><div class="grid2" style="margin-top:6px">',
       '<div><label>Mes *</label><select id="wMesH">'+MESES.map((mm,i)=>'<option value="'+(i+1)+'"'+(i+1===wiz.mesH?" selected":"")+'>'+mm+"</option>").join("")+"</select></div>",
       '<div><label>Año *</label><select id="wAnoH">'+anios.map(a=>'<option'+(a===wiz.anoH?" selected":"")+'>'+a+"</option>").join("")+"</select></div>",
     "</div>");

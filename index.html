@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-09 · r11";
+const APP_VER = "2026-12-09 · r12";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -1513,6 +1513,7 @@ function renderVaciado(){
     '<div style="min-width:180px"><select id="perSelR">'+pidsV.map(p=>'<option value="'+p+'"'+(p===pid?" selected":"")+'>'+perLabel(p)+"</option>").join("")+"</select></div>",
     '<button class="btn sm ghost" title="Crear período — cualquier mes y año, también retroactivo" data-act="nuevoPer">＋ Período</button>',
     '<label class="btn sm ghost" title="Sube un Excel con TODAS las direcciones de meses pasados: un solo mes (ID, Nombre y Monto) o varios períodos de golpe (una columna por mes, ej. MAYO 2026, JUNIO 2026…); los titulares de entonces se respetan" style="cursor:pointer">🗂<span class="soloesc"> Histórico</span><input type="file" accept=".xlsx,.xls,.csv" id="fHist" hidden></label>',
+    '<button class="btn sm ghost" title="Descarga tu lista de empleados tal como está (ID, Nombre, Dirección, en su orden) con columnas de meses listas para vaciar los montos y subirla en 🗂 Histórico" data-act="histPlantilla">📋<span class="soloesc"> Plantilla</span></button>',
     '<span class="grow"></span>',
     '<span id="vEstado">'+edo+"</span>",
     '<button class="btn sm '+(ed?"ok":"sec")+'" data-act="vacEditar">'+(ed? "✓ Listo" : "✎ Capturar / editar")+"</button>",
@@ -3382,6 +3383,29 @@ function renderExportar(){
 }
 
 /* ════════════ ASISTENTE DE CARGA (padrón y mensual) ════════════ */
+function histPlantilla(){
+  /* La lista actual, en su orden, como Excel para vaciar meses pasados y subirlo al Histórico */
+  if(needXLSX()) return;
+  const emps = S.padron.filter(e => !e.hist).slice().sort((a,b)=> (posArea(a.area)-posArea(b.area)) || a.area.localeCompare(b.area) || ((+a.orden||0)-(+b.orden||0)));
+  if(!emps.length){ alert("Primero carga tu padrón (Configuración → Padrón)."); return; }
+  const hoy = new Date();
+  const mesesPl = [];
+  for(let k = 6; k >= 1; k--){
+    const d = new Date(hoy.getFullYear(), hoy.getMonth()-k, 1);
+    mesesPl.push(MESES[d.getMonth()]+" "+d.getFullYear());
+  }
+  const aoa = [["ID","NOMBRE","DIRECCIÓN"].concat(mesesPl)];
+  for(const e of emps){
+    const nomDir = (esRecaudadora(e.area) ? nomRec(nombreArea(e.area)) : nombreArea(e.area)).toUpperCase();
+    aoa.push([e.id, e.nombre, nomDir]);
+  }
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [{wch:10},{wch:44},{wch:28}].concat(mesesPl.map(() => ({wch:15})));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "GE");
+  XLSX.writeFile(wb, "PLANTILLA_HISTORICO_GE.xlsx");
+  pillMsg("⬇ Plantilla con "+emps.length+" empleado(s) — vacía los montos por mes (borra o agrega columnas a gusto) y súbela en 🗂 Histórico", true);
+}
 function pidDeHeader(h){
   /* ¿El encabezado de una columna es un período? "MAYO 2026", "may-2026", "2026-05", "05/2026", fecha de Excel… → "2026-05" */
   if(h == null) return "";
@@ -3906,6 +3930,11 @@ function buildMatchesHist(){
   wiz.fH = ""; wiz.fDirH = "";
   const scoreVs = (nom, e) => Math.max(nameScore(nom, e.nombre), e.nombreOrig && e.nombreOrig!==e.nombre ? nameScore(nom, e.nombreOrig) : 0);
   wiz.matches = wiz.parsed.map(src => {
+    /* si el ID del archivo existe tal cual en esa dirección, amarre directo: la lista salió de aquí */
+    const idSin = String(src.idTxt||"").replace(/^0+/, "");
+    const porId = S.padron.find(e => e.area === src.suf && (e.id === src.idTxt || e.id.replace(/^0+/, "") === idSin));
+    if(porId && scoreVs(src.nombre, porId) >= 0.5) return {src, empId: porId.id, status:"auto", score:1, fa:src.suf};
+    /* ID igual pero nombre MUY distinto = ID reciclado por otra persona: se decide por nombre, como siempre */
     const pool = S.padron.filter(e => e.area === src.suf); /* activos e hist\u00f3ricos por igual: aqu\u00ed el pasado cuenta */
     let best=null, bestS=0, second=0;
     for(const e of pool){ const sc = scoreVs(src.nombre, e); if(sc>bestS){ second=bestS; bestS=sc; best=e; } else if(sc>second) second=sc; }
@@ -4042,12 +4071,15 @@ async function wizSaveHist(){
     if(usados[k]){ const e = empById(m.empId); alert("En "+m.fa+", "+(e?e.nombre:m.empId)+" quedó en más de una fila. Deja una y omite ✕ las demás (chip «repetidas»)."); return; }
     usados[k] = true;
   }
+  if(wiz._guardando) return; /* candado: doble toque o reentrada no aplican dos veces */
+  wiz._guardando = true;
   /* re-sincronizar antes de aplicar: si otro dispositivo empujó algo, un 409 posterior
      adoptaría el estado del servidor y la importación entera se perdería */
   try{
     const d0 = await api("estado.get");
     if(d0.rev !== REV){ SOLO_LECTURA = d0.soloLectura; adoptarEstado(d0.rev, d0.estado); }
   }catch(e){}
+  if(!wiz || !wiz.matches) return; /* el asistente se cerró mientras sincronizaba */
   const cntH = {};
   for(const e of S.padron) if(e.hist) cntH[e.area] = (cntH[e.area]||0)+1;
   let ordenMax = S.padron.reduce((x,e)=>Math.max(x, +e.orden||0), 0);
@@ -5006,6 +5038,7 @@ document.addEventListener("click", ev => {
   else if(act==="wizSavePadron") wizSavePadron();
   else if(act==="wizSaveMes") wizSaveMes();
   else if(act==="wizSaveHist") wizSaveHist();
+  else if(act==="histPlantilla") histPlantilla();
   else if(t.dataset.haltaok !== undefined){ wiz.matches[+t.dataset.haltaok].alta = true; render(); }
   else if(t.dataset.haltaundo !== undefined){ wiz.matches[+t.dataset.haltaundo].alta = false; render(); }
   else if(t.dataset.homit !== undefined){ wiz.matches[+t.dataset.homit].omitir = true; render(); }

@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-09 · r15";
+const APP_VER = "2026-12-09 · r16";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -3899,14 +3899,14 @@ function wizParseHist(){
       vistosP[pc.pid] = true;
     }
   } else if(m.nombre<0 || m.monto<0 || m.id<0){ alert("Para un período histórico necesito tres columnas: ID (con sufijo, ej. 001-CZ), Nombre y Monto."); return; }
-  const out = []; let sinSuf = 0;
+  const out = []; const sinSufL = [];
   for(let i=wiz.hr+1;i<wiz.rows.length;i++){
     const r = wiz.rows[i]||[];
     const nombre = String(r[m.nombre]==null?"":r[m.nombre]).trim();
     if(!nombre || rowIsTotal(nombre)) continue;
     const idTxt = String(r[m.id]==null?"":r[m.id]).trim().toUpperCase();
     const mm = idTxt.match(/-\s*([A-ZÑ]{1,6})\s*$/);
-    if(!mm){ sinSuf++; continue; }
+    if(!mm){ sinSufL.push({ fila: i+1, idTxt, nombre }); continue; }
     if(multi){
       const montos = {}; let suma = 0;
       for(const pc of colsSel){ const v = parseMonto(r[pc.col]); if(v){ montos[pc.pid] = v; suma += v; } }
@@ -3916,7 +3916,8 @@ function wizParseHist(){
     }
   }
   if(!out.length){ alert("No encontré filas con ID válido (terminado en -SUFIJO, ej. 001-CZ) debajo de los encabezados."); return; }
-  wiz.sinSuf = sinSuf;
+  wiz.sinSuf = sinSufL.length;
+  wiz.sinSufL = sinSufL;
   wiz.parsed = out;
   wiz.multiOn = multi;
   if(multi){
@@ -4054,6 +4055,9 @@ function renderWizHist3(){
       (wiz.sinSuf? '<span class="tag err">'+wiz.sinSuf+" fila(s) sin sufijo \u2014 fuera</span>":""),
       '<select data-fdirh style="width:auto;min-width:170px;margin-left:auto"><option value="">Todas las direcciones ('+sufs.length+')</option>'+sufs.map(s2=>'<option value="'+esc(s2)+'"'+(fD===s2?" selected":"")+'>'+esc(s2)+" \u2014 "+esc(nombreArea(s2))+"</option>").join("")+"</select>",
     "</div>",
+    (wiz.sinSuf ? '<div class="banner warn" style="margin-bottom:10px;font-size:12.5px"><b>Fuera por ID sin sufijo de dirección</b> — en tu Excel ponles un ID terminado en -SUFIJO (ej. 014-OP; si la persona ya no está o no recuerdas su ID, inventa uno que no choque, ej. 099-OP) y vuelve a subir el archivo. Si es un renglón de totales o basura, déjalo así, ya está fuera:<br>'+
+      wiz.sinSufL.slice(0, 15).map(x => "· Fila <b>"+x.fila+"</b> de la hoja: ID «"+(x.idTxt ? esc(x.idTxt) : "<i>vacío</i>")+"» — "+esc(x.nombre)).join("<br>")+
+      (wiz.sinSufL.length > 15 ? "<br>… y "+(wiz.sinSufL.length-15)+" más" : "")+'</div>' : "")+
     ((fH||fD) ? '<div class="banner info" style="margin-bottom:10px">Viendo solo <b>'+((fH ? ({auto:"las que coinciden",sug:"las sugeridas por confirmar",alta:"las altas hist\u00f3ricas",pend:"las filas por decidir",dup:"las filas repetidas",om:"las omitidas"})[fH] : "todas")+(fD? (fH?" de ":"la direcci\u00f3n ")+fD : ""))+'</b> \u2014 toca el chip otra vez (o elige \u201cTodas las direcciones\u201d) para ver todo.</div>' : ""),
     previas,
     '<div class="tblwrap" style="margin-bottom:10px"><table class="t"><thead><tr><th>Direcci\u00f3n</th><th class="r">Personas</th><th class="r">'+(multi ? "Σ de todos los períodos" : "Σ (será el asignado)")+'</th></tr></thead><tbody>'+

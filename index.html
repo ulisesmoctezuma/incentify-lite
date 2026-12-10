@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-10 · r17";
+const APP_VER = "2026-12-10 · r18";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -1851,6 +1851,28 @@ async function firmaOk(){
     const y = window.scrollY; render(); window.scrollTo(0, y);
   }catch(e){ alert("No se pudo archivar el recibo firmado: "+(e.message||e)); }
 }
+function opcionesMgSel(i){
+  const per = S.periodos[ui.perSel];
+  const g = per && per.generales ? per.generales[i] : null;
+  const f = (ui.mgFil||{})[i] || {};
+  const qTxt = String(f.q||"").trim();
+  const qN = normTxt(qTxt);
+  const areaF = f.area || "*";
+  const sel = g && g.empId ? g.empId : "";
+  const lista = S.padron.filter(e2 =>
+    (areaF === "*" || e2.area === areaF) &&
+    (!qN || normTxt(e2.nombre).indexOf(qN) >= 0 || String(e2.id).toUpperCase().indexOf(qTxt.toUpperCase()) >= 0)
+  ).sort((a,b) => (posArea(a.area)-posArea(b.area)) || a.area.localeCompare(b.area) || ((+a.orden||0)-(+b.orden||0)));
+  const MAX = 250;
+  let html = '<option value="">— elegir persona —</option>';
+  if(sel && !lista.slice(0, MAX).some(e2 => e2.id === sel)){
+    const eSel = empById(sel);
+    if(eSel) html += '<option value="'+esc(sel)+'" selected>'+esc(eSel.id+" — "+eSel.nombre)+"</option>";
+  }
+  html += lista.slice(0, MAX).map(e2 => '<option value="'+esc(e2.id)+'"'+(e2.id===sel ? " selected" : "")+">"+esc(e2.id+" — "+e2.nombre)+(e2.hist ? " (HISTÓRICO)" : "")+"</option>").join("");
+  if(lista.length > MAX) html += "<option disabled>… "+(lista.length-MAX)+" más — escribe para afinar</option>";
+  return html;
+}
 function modalGeneralArea(suf){
   ui.gArea = suf;
   const per = S.periodos[ui.perSel];
@@ -1860,8 +1882,17 @@ function modalGeneralArea(suf){
   const cuerpo = filas.map(x => {
     const g = x.g, e2 = g.empId ? empById(g.empId) : null;
     const difG = Math.round((asig - (+g.monto||0))*100)/100;
+    ui.mgFil = ui.mgFil || {};
+    const fFil = ui.mgFil[x.i] = ui.mgFil[x.i] || { q: "", area: (e2 ? e2.area : suf) };
     return '<div class="card" style="padding:10px;margin-top:8px">'+
-      '<select data-mgsel="'+x.i+'">'+optsPadronGrouped(g.empId)+"</select>"+
+      '<div class="row" style="gap:6px;margin-bottom:6px">'+
+        '<select data-mgarea="'+x.i+'" title="Ver solo esta dirección" style="width:auto;max-width:44%;flex-shrink:0">'+
+          '<option value="*"'+(fFil.area==="*" ? " selected" : "")+'>Todas</option>'+
+          areasDe().slice().sort((a,b) => (posArea(a)-posArea(b)) || a.localeCompare(b)).map(s2 => '<option value="'+esc(s2)+'"'+(fFil.area===s2 ? " selected" : "")+">"+esc(s2)+"</option>").join("")+
+        "</select>"+
+        '<input data-mgq="'+x.i+'" class="grow" style="min-width:0" placeholder="Buscar nombre o ID…" autocomplete="off" value="'+esc(fFil.q||"")+'">'+
+      "</div>"+
+      '<select data-mgsel="'+x.i+'">'+opcionesMgSel(x.i)+"</select>"+
       '<div class="row" style="margin-top:8px;gap:6px;align-items:center">'+
         (e2 && filas.length === 1 && asig > 0 && difG !== 0 ? '<button class="tag warn" style="cursor:pointer" data-mgeq="'+x.i+'">≠ igualar a '+fmt$(asig)+"</button>" : "")+
         '<span class="grow"></span>'+
@@ -5136,7 +5167,7 @@ document.addEventListener("click", ev => {
   else if(act==="irDist"){ ui.vac = 1; render(); window.scrollTo(0,0); }
   else if(act==="vacVolver"){ ui.vac = 0; render(); }
   else if(act==="portadas"){ modalPortadas(); }
-  else if(t.dataset.gedit !== undefined){ modalGeneralArea(t.dataset.gedit); }
+  else if(t.dataset.gedit !== undefined){ ui.mgFil = {}; modalGeneralArea(t.dataset.gedit); }
   else if(t.dataset.gfirma !== undefined){
     const sufF = t.dataset.gfirma, perF = S.periodos[ui.perSel];
     const idxs = (perF.generales||[]).map((g,i)=>({g,i})).filter(x => { const e2 = x.g.empId ? empById(x.g.empId) : null; return e2 && e2.area === sufF && !x.g.firmaE; });
@@ -5446,6 +5477,12 @@ document.addEventListener("change", ev => {
     if(!e || e.area !== m.fa){ m.empId = ""; m.status = "man"; m.score = 0; }
     const y = window.scrollY; render(); window.scrollTo(0,y);
   }
+  else if(t.dataset.mgarea !== undefined){
+    const iF = +t.dataset.mgarea;
+    ui.mgFil = ui.mgFil || {}; (ui.mgFil[iF] = ui.mgFil[iF] || {}).area = t.value;
+    const selF = document.querySelector('[data-mgsel="'+iF+'"]');
+    if(selF) selF.innerHTML = opcionesMgSel(iF);
+  }
   else if(t.dataset.mgsel !== undefined){
     const perS2 = S.periodos[ui.perSel], gS2 = perS2 && perS2.generales[+t.dataset.mgsel];
     if(gS2){ gS2.empId = t.value; if(gS2.empId) delete gS2._suf; save(); modalGeneralArea(ui.gArea); }
@@ -5516,6 +5553,14 @@ document.addEventListener("paste", ev => {
 });
 document.addEventListener("input", ev => {
   const dm = ev.target.dataset || {};
+  if(dm.mgq !== undefined){
+    /* buscador del recibo general: filtra el listado al teclear, sin re-render */
+    const iF = +dm.mgq;
+    ui.mgFil = ui.mgFil || {}; (ui.mgFil[iF] = ui.mgFil[iF] || {}).q = ev.target.value;
+    const selF = document.querySelector('[data-mgsel="'+iF+'"]');
+    if(selF) selF.innerHTML = opcionesMgSel(iF);
+    return;
+  }
   if(dm.mbq !== undefined && wiz && wiz.matches){
     /* buscador de la conciliación: resultados visibles al instante, sin re-render (no pierde el foco) */
     const i = +dm.mbq;

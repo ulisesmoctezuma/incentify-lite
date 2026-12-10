@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-10 · r22";
+const APP_VER = "2026-12-10 · r23";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -4431,7 +4431,53 @@ function modalAltaConc(mi){
   ].join(""));
 }
 /* Editar colaborador del padrón (nombre como debe ir en el maestro, ID, dirección, orden) */
+function fusionaEmpleado(deId, aId){
+  /* pasa TODOS los pagos de deId al registro aId (sumando donde coincidan en el
+     mismo mes y dirección) y elimina deId del padrón */
+  if(deId === aId) return null;
+  const eDe = empById(deId), eA = empById(aId);
+  if(!eDe || !eA) return null;
+  let nPer = 0, nFilas = 0;
+  for(const pid in S.periodos){
+    const per = S.periodos[pid];
+    let toco = false;
+    for(const sufX in (per.areas||{})){
+      const ar = per.areas[sufX];
+      const rows = ar.rows || [];
+      const propios = rows.filter(r => r.empId === deId);
+      if(!propios.length) continue;
+      const resto = rows.filter(r => r.empId !== deId);
+      const sumDe = Math.round(propios.reduce((x,r) => x + (+r.monto||0), 0)*100)/100;
+      const iA = resto.findIndex(r => r.empId === aId);
+      if(iA >= 0) resto[iA].monto = Math.round(((+resto[iA].monto||0) + sumDe)*100)/100;
+      else resto.push({ empId: aId, monto: sumDe });
+      ar.rows = resto;
+      toco = true; nFilas += propios.length;
+    }
+    for(const g of (per.generales||[])) if(g.empId === deId){ g.empId = aId; toco = true; }
+    if(toco) nPer++;
+  }
+  /* el nombre con error queda como alterno del registro bueno: el BUSCARV futuro lo reconoce */
+  if(!eA.nombreOrig && normTxt(eDe.nombre) !== normTxt(eA.nombre)) eA.nombreOrig = eDe.nombre;
+  S.padron = S.padron.filter(e2 => e2.id !== deId);
+  return { nPer, nFilas, nombreA: eA.nombre, idA: eA.id };
+}
+function resultadosFu(deId){
+  const qTxt = String(ui.fuQ||"").trim(), qN = normTxt(qTxt);
+  if(!qN && !qTxt) return "";
+  const lista = S.padron.filter(e2 => e2.id !== deId &&
+      (normTxt(e2.nombre).indexOf(qN) >= 0 || String(e2.id).toUpperCase().indexOf(qTxt.toUpperCase()) >= 0))
+    .sort((a,b) => (posArea(a.area)-posArea(b.area)) || a.area.localeCompare(b.area) || ((+a.orden||0)-(+b.orden||0)));
+  if(!lista.length) return '<div class="banner info" style="margin-top:6px;font-size:12px">Sin coincidencias.</div>';
+  return '<div style="margin-top:6px;border:1px solid var(--line);border-radius:10px;overflow:hidden">'+
+    lista.slice(0, 8).map(e2 =>
+      '<button style="all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:9px 11px;border-bottom:1px solid var(--line);font-size:13px" data-fupick="'+esc(deId)+'|'+esc(e2.id)+'">'+
+        '<b>'+esc(e2.id)+'</b> — '+esc(e2.nombre)+(e2.hist ? ' <span class="tag" style="font-size:10px">HISTÓRICO</span>' : '')+' <span class="muted" style="font-size:11px">· '+esc(e2.area)+'</span>'+
+      "</button>").join("")+
+  "</div>";
+}
 function modalEmp(id){
+  ui.fuQ = "";
   const e = empById(id);
   if(!e) return;
   const areasOrd = areasDe().slice().sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b));
@@ -4447,6 +4493,10 @@ function modalEmp(id){
       ? '<p class="muted" style="margin-top:8px">Histórico para tu BUSCARV (intacto, sale en la exportación): <b>'+esc(e.nombreOrig||"—")+"</b>"+(e.idOrig?" · "+esc(e.idOrig):"")+"</p>"
       : '<p class="muted" style="margin-top:8px">Sin histórico registrado: hoy su clave de BUSCARV es este mismo nombre, y si lo renombras, el anterior se congela solo como histórico.</p>'),
     '<p class="muted" style="margin-top:4px">Si cambias el ID, se actualiza solo en todos los períodos y recibos donde aparezca.</p>',
+    '<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px"><label>⇄ ¿Está repetido? Fusionar en otro registro</label>'+
+    '<p class="muted" style="margin:4px 0 6px;font-size:12px">Para cuando lo diste de alta doble (ortografía, espacios): TODOS sus pagos, de todos los meses, pasan al registro bueno —si coinciden en un mes se suman en una sola fila— y este registro se elimina del padrón. Su nombre queda como alterno del bueno para futuros amarres.</p>'+
+    '<input data-fuq="'+esc(e.id)+'" placeholder="Busca el registro BUENO y tócalo…" autocomplete="off">'+
+    '<div id="fuRes"></div></div>',
     '<button class="btn full" style="margin-top:10px" data-act="empSaveOk" data-id="'+esc(e.id)+'">💾 Guardar cambios</button>',
     (e.hist ? "" :
       '<button class="btn sec full" style="margin-top:8px" data-act="empDir" data-id="'+esc(e.id)+'">⭐ Ponerlo de director — que sea el 001 de su dirección</button>'+
@@ -4852,7 +4902,7 @@ function modalImportar(p){
 
 /* ════════════ Delegación de eventos ════════════ */
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper],[data-empsort],[data-dirsort],[data-vexdel],[data-vmove],[data-gedit],[data-gnew],[data-mgeq],[data-mgdel],[data-mgpdf],[data-gfirma],[data-gdl],[data-mgfirma],[data-anaabre],[data-ordup],[data-orddn],[data-mgalta],[data-mgpick],[data-arpick]");
+  const t = ev.target.closest("[data-tab],[data-act],[data-ver],[data-rowdel],[data-mt],[data-alta],[data-gdel],[data-delasig],[data-emp],[data-mbqpick],[data-ctl],[data-wapc],[data-subrec],[data-frec],[data-cfgsec],[data-geq],[data-sbnav],[data-pw],[data-haltaok],[data-haltaundo],[data-homit],[data-homitundo],[data-fh],[data-fw],[data-aeq],[data-verper],[data-empsort],[data-dirsort],[data-vexdel],[data-vmove],[data-gedit],[data-gnew],[data-mgeq],[data-mgdel],[data-mgpdf],[data-gfirma],[data-gdl],[data-mgfirma],[data-anaabre],[data-ordup],[data-orddn],[data-mgalta],[data-mgpick],[data-arpick],[data-fupick]");
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; wiz=null; render(); return; }
   if(t.dataset.pw){
@@ -5229,6 +5279,18 @@ document.addEventListener("click", ev => {
     save();
     modalGeneralArea(ui.gArea);
     pillMsg("➕ "+nomA+" ("+nid+") dado de alta como HISTÓRICO y elegido en el recibo", true);
+  }
+  else if(t.dataset.fupick !== undefined){
+    const [deF, aF] = String(t.dataset.fupick).split("|");
+    const eDe = empById(deF), eA = empById(aF);
+    if(!eDe || !eA) return;
+    if(!confirm("FUSIONAR:\n\n• "+eDe.id+" — "+eDe.nombre+"  (este se elimina)\n→ "+eA.id+" — "+eA.nombre+"\n\nTodos sus pagos, de todos los meses, pasan al registro bueno; si coinciden en un mes se suman en una sola fila. Esto no cambia los asignados de las direcciones.\n\n¿Seguro?")) return;
+    const rF = fusionaEmpleado(deF, aF);
+    if(!rF) return;
+    save();
+    clearTimeout(pushTimer); pushTimer = null; empujarEstado();
+    closeModal(); render();
+    pillMsg("⇄ Fusionado: "+rF.nFilas+" fila(s) en "+rF.nPer+" período(s) pasaron a "+rF.nombreA+" ("+rF.idA+") · el registro repetido se eliminó", true);
   }
   else if(t.dataset.arpick !== undefined){
     const selA = document.getElementById("arEmp");
@@ -5649,6 +5711,12 @@ document.addEventListener("paste", ev => {
 });
 document.addEventListener("input", ev => {
   const dm = ev.target.dataset || {};
+  if(dm.fuq !== undefined){
+    ui.fuQ = ev.target.value;
+    const resFu = document.getElementById("fuRes");
+    if(resFu) resFu.innerHTML = resultadosFu(dm.fuq);
+    return;
+  }
   if(dm.arq !== undefined){
     ui.arQ = ev.target.value;
     const resA = document.getElementById("arRes");

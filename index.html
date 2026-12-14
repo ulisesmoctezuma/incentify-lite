@@ -1414,7 +1414,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-10 · r24";
+const APP_VER = "2026-12-14 · r25";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -3248,6 +3248,52 @@ function renderAnalitica(){
       '<tr style="border-top:2px solid var(--lineM)"><td><b>Total</b></td><td class="r num"><b>'+fmtK0(nEmpP)+'</b></td><td class="r num"><b>'+fmtK0(distRows || asigPer)+'</b></td><td class="r num"><b>'+(nEmpP ? fmtK0((distRows || asigPer)/nEmpP) : "—")+"</b></td><td></td></tr>"+
       "</tbody></table></div>"+
       fuenteDe("recibos individuales del período; una dirección sin recibos aún muestra su asignado, sin promedio.")+"</div>");
+  }
+  /* ── EVOLUCIÓN POR DIRECCIÓN: su historia mes a mes ── */
+  if(Object.keys(S.catalogo).length){
+    if(!ui.anaDir || !(S.catalogo[ui.anaDir])){
+      ui.anaDir = statDir.length
+        ? statDir.slice().sort((a,b) => ((b.sd||b.asig)-(a.sd||a.asig)))[0].x
+        : Object.keys(S.catalogo).sort((a,b) => (posArea(a)-posArea(b)) || a.localeCompare(b))[0];
+    }
+    const sufE = ui.anaDir;
+    const evoPids = pids.slice(-12);
+    const evo = evoPids.map(pid2 => {
+      const per2 = S.periodos[pid2];
+      const ar2 = (per2.areas||{})[sufE];
+      const asig = ar2 ? (+ar2.asignado||0) : 0;
+      let dist = 0; const em2 = {};
+      for(const r2 of ((ar2 && ar2.rows)||[])){ const m2 = +r2.monto||0; if(m2 > 0){ dist += m2; em2[r2.empId] = 1; } }
+      const ne = Object.keys(em2).length;
+      const rec = +((((per2.vac||{}).rec)||{})[sufE]) || 0;
+      return { pid: pid2, lab: mesCorto(pid2), asig, dist: Math.round(dist*100)/100, ne, prom: ne ? dist/ne : 0, rec };
+    });
+    const hayRec = evo.some(d => d.rec > 0);
+    const conAlgo = evo.filter(d => d.asig > 0 || d.rec > 0 || d.ne > 0);
+    const sumA = evo.reduce((a,d) => a+d.asig, 0), sumR = evo.reduce((a,d) => a+d.rec, 0);
+    const mesesCon = evo.filter(d => d.asig > 0).length;
+    const nomE0 = esRecaudadora(sufE) ? nomRec(nombreArea(sufE)) : nombreArea(sufE);
+    out.push('<div class="card" style="padding:14px 16px 12px;margin-top:12px">'+
+      '<div class="row" style="gap:8px;align-items:center"><b style="font-size:13px">Evolución por dirección</b><span class="grow"></span>'+
+        '<select data-anadir style="width:auto;max-width:60%">'+Object.keys(S.catalogo).sort((a,b) => (posArea(a)-posArea(b)) || a.localeCompare(b)).map(x2 => '<option value="'+esc(x2)+'"'+(x2===sufE ? " selected" : "")+">"+(posArea(x2)<99 ? posArea(x2)+". " : "")+esc(x2)+" — "+esc(esRecaudadora(x2) ? nomRec(nombreArea(x2)) : nombreArea(x2))+"</option>").join("")+"</select></div>"+
+      '<p class="muted" style="margin:6px 0 0;font-size:12px">'+esc(nomE0)+" · últimos "+evo.length+" meses: asignado "+fmtComp(sumA)+(mesesCon ? " en "+mesesCon+" mes(es) · promedio mensual "+fmtComp(mesesCon ? sumA/mesesCon : 0) : "")+(hayRec ? " · recaudado "+fmtComp(sumR) : "")+"</p>"+
+      (hayRec ? '<div class="row" style="gap:14px;margin:6px 0 0;font-size:11px"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--vino);margin-right:5px"></span>Recaudado</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#C3AB5C;margin-right:5px"></span>Asignado (GE)</span></div>' : "")+
+      (hayRec ? svgBarrasV(evo.map(d => ({ lab: d.lab, val: d.rec, val2: d.asig })), "var(--vino)")
+              : svgBarrasV(evo.map(d => ({ lab: d.lab, val: d.asig })), "var(--vino)"))+
+      (conAlgo.length ? '<div class="tblwrap" style="margin-top:8px"><table class="t"><thead><tr><th>Mes</th>'+(hayRec ? '<th class="r">Recaudado</th>' : "")+'<th class="r">Asignado (GE)</th>'+(hayRec ? '<th class="r">% GE</th>' : "")+'<th class="r">Empleados</th><th class="r">Promedio</th></tr></thead><tbody>'+
+        conAlgo.map(d => "<tr><td><b>"+esc(d.lab)+"</b></td>"+
+          (hayRec ? '<td class="r num">'+(d.rec ? fmtK0(d.rec) : "—")+"</td>" : "")+
+          '<td class="r num">'+(d.asig ? fmtK0(d.asig) : "—")+"</td>"+
+          (hayRec ? '<td class="r num">'+(d.rec > 0 && d.asig > 0 ? (Math.round(1000*d.asig/d.rec)/10)+"%" : "—")+"</td>" : "")+
+          '<td class="r num">'+(d.ne || "—")+'</td><td class="r num">'+(d.ne ? fmtK0(d.prom) : "—")+"</td></tr>").join("")+
+        '<tr style="border-top:2px solid var(--lineM)"><td><b>Σ / prom.</b></td>'+
+          (hayRec ? '<td class="r num"><b>'+fmtK0(sumR)+"</b></td>" : "")+
+          '<td class="r num"><b>'+fmtK0(sumA)+"</b></td>"+
+          (hayRec ? '<td class="r num"><b>'+(sumR > 0 ? (Math.round(1000*sumA/sumR)/10)+"%" : "—")+"</b></td>" : "")+
+          "<td></td><td></td></tr>"+
+        "</tbody></table></div>" : '<p class="muted" style="margin-top:8px">Esta dirección no tiene movimientos en los últimos '+evo.length+" meses.</p>")+
+      fuenteDe("asignado y recibos de cada período; RECAUDADO del 🧮 vaciado de la Distribución (solo recaudadoras).")+
+    "</div>");
   }
   /* ── GRÁFICAS ── */
   const g12 = pids.slice(-12);
@@ -5648,6 +5694,7 @@ document.addEventListener("change", ev => {
   }
   else if(t.dataset.empfsel !== undefined){ const F = ui.empF || (ui.empF = {m:{}}); F.area = t.value; filtraEmpVivo(); }
   else if(t.dataset.anaper !== undefined){ ui.anaPer = t.value; const y = window.scrollY; render(); window.scrollTo(0,y); }
+  else if(t.dataset.anadir !== undefined){ ui.anaDir = t.value; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.fdirh !== undefined){ wiz.fDirH = t.value; const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.asig !== undefined){
     const suf = t.dataset.asig, pid = ui.perSel;

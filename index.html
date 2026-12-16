@@ -1415,7 +1415,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-16 · r28";
+const APP_VER = "2026-12-16 · r29";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -4657,8 +4657,10 @@ function modalAgenda(){
     const fuera = sl.min + dur > topeMin;
     return '<div class="row" style="gap:7px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)">'+
       '<input type="time" data-agh="'+esc(sl.suf)+'" value="'+hhmmDe(+sl.min||0)+'" style="width:auto;flex-shrink:0;padding:6px 8px'+(fuera ? ";border-color:var(--errBd);color:var(--err)" : "")+'">'+
-      '<button class="btn sm ghost" data-agup="'+esc(sl.suf)+'"'+(citasOrd.indexOf(sl) === 0 ? " disabled" : "")+' title="Subir — esta dirección toma el horario de la cita de arriba" style="flex-shrink:0;padding:6px 7px;font-size:11px">▲</button>'+
-      '<button class="btn sm ghost" data-agdn="'+esc(sl.suf)+'"'+(citasOrd.indexOf(sl) === citasOrd.length - 1 ? " disabled" : "")+' title="Bajar — esta dirección toma el horario de la cita de abajo" style="flex-shrink:0;padding:6px 7px;font-size:11px">▼</button>'+
+      '<div style="display:flex;flex-direction:column;gap:2px;flex-shrink:0">'+
+        '<button class="btn sm ghost" data-agup="'+esc(sl.suf)+'"'+(citasOrd.indexOf(sl) === 0 ? " disabled" : "")+' title="Subir — esta dirección toma el horario de la cita de arriba" style="padding:1px 7px;font-size:9px;line-height:1.6">▲</button>'+
+        '<button class="btn sm ghost" data-agdn="'+esc(sl.suf)+'"'+(citasOrd.indexOf(sl) === citasOrd.length - 1 ? " disabled" : "")+' title="Bajar — esta dirección toma el horario de la cita de abajo" style="padding:1px 7px;font-size:9px;line-height:1.6">▼</button>'+
+      "</div>"+
       '<div class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>'+esc(sl.suf)+'</b> <span class="muted" style="font-size:12px">'+esc(nomC0)+(c.enc ? " · "+esc(c.enc) : "")+"</span></div>"+
       '<button class="btn sm ghost" data-agz="'+esc(sl.suf)+'" title="Zona Norte/Sur — toca para cambiar; 🔄 Generar reacomoda" style="flex-shrink:0;padding:6px 9px">'+(zonaDe(sl.suf)==="S" ? "S" : "N")+"</button>"+
       '<button class="btn sm ghost" data-agaj="'+esc(sl.suf)+'" title="Meter un ajuste de tiempo DESPUÉS de esta cita — las siguientes se recorren solas" style="flex-shrink:0;padding:6px 8px">+⏳</button>'+

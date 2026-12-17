@@ -1415,7 +1415,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-17 · r33";
+const APP_VER = "2026-12-17 · r34";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -2151,6 +2151,7 @@ function renderRecibos(){
         '<div class="row" style="margin-top:7px;gap:8px;align-items:flex-end">',
           (SOLO_LECTURA ? "" : '<div style="max-width:160px"><label style="font-size:11px">Monto asignado</label><input class="num" inputmode="decimal" data-asig="'+esc(suf)+'" value="'+((+ar.asignado)||"")+'" placeholder="0.00"></div>'),
           scansRowHTML(suf),
+          (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Acuse de entrega temporal — otro director firma que se lleva el sobre (con el monto asignado) y los recibos para entregárselos al titular" data-act="acuseTmp" data-suf="'+esc(suf)+'" '+((+ar.asignado>0)?"":"disabled")+'>🤝<span class="soloesc"> Acuse</span></button>'),
         "</div>",
       "</div>");
       continue;
@@ -2202,7 +2203,7 @@ function renderRecibos(){
         (SOLO_LECTURA ? "" : '<button class="btn sm ghost" title="Capturar / editar montos" data-ver="'+suf+'">✎<span class="soloesc"> Editar</span></button>'),
         '<button class="btn sm ghost" data-act="verArea" data-suf="'+suf+'">👁 Ver</button>',
         '<button class="btn sm ghost" title="Un PDF por persona (p. ej. DG y asistente por separado)" data-act="recInd" data-suf="'+suf+'" '+(cuadra?"":"disabled")+">👥<span class='soloesc'> Por persona</span></button>",
-        '<button class="btn sm ghost" title="Acuse de entrega temporal — otro director firma que se lleva el sobre y los recibos para entregárselos al titular" data-act="acuseTmp" data-suf="'+suf+'" '+((sR>0||+ar.asignado>0)?"":"disabled")+">🤝</button>",
+        '<button class="btn sm ghost" title="Acuse de entrega temporal — otro director firma que se lleva el sobre y los recibos para entregárselos al titular" data-act="acuseTmp" data-suf="'+suf+'" '+((sR>0||+ar.asignado>0)?"":"disabled")+">🤝<span class='soloesc'> Acuse</span></button>",
         '<button class="btn sm sec" data-act="pdfDl" data-suf="'+suf+'" '+(cuadra?"":"disabled")+">⬇ PDF</button>",
         '<button class="btn sm wa grow" data-act="pdfWa" data-suf="'+suf+'" '+(cuadra?"":"disabled")+">📤 Enviar recibos</button>",
       "</div>",

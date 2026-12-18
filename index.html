@@ -1430,6 +1430,104 @@ function render(){
   if(tab==="recibos") setTimeout(refrescaScanChips, 30);
 }
 
+/* ════════════ r42 · REVISIÓN ANTES DE ENTREGAR · ACTIVIDAD · CIERRE DEL MES ════════════ */
+function logDir(pid, suf, a, v){
+  if(SOLO_LECTURA) return;
+  const ar = ((S.periodos[pid]||{}).areas||{})[suf]; if(!ar) return;
+  (ar.log = ar.log || []).push({ t: Date.now(), a, v: v === undefined ? null : v, u: (SES.user && (SES.user.nombre || SES.user.usuario)) || "" });
+  if(ar.log.length > 40) ar.log.splice(0, ar.log.length - 40);
+}
+function logTxt(x){
+  const si = x.v !== false;
+  return x.a === "entregado" ? (si ? "💵 GE entregado" : "Se quitó la marca de entregado")
+    : x.a === "firmado" ? (si ? "✍ Recibos firmados recibidos" : "Se quitó la marca de firmado")
+    : x.a === "envOk" ? (si ? "📤 Recibos enviados al director" : "Se quitó la marca de enviados")
+    : x.a === "solOk" ? (si ? "💬 Distribución pedida" : "Se quitó la marca de pedida")
+    : x.a === "remOk" ? (si ? "💬 Recordatorio enviado" : "Se quitó la marca de recordatorio")
+    : x.a === "asignado" ? "Monto asignado: "+fmt$(+x.v||0)
+    : x.a === "sug" ? "⭐ Asignado por sugerencia: "+fmt$(+x.v||0)
+    : x.a === "tmp" ? "🤝 Entrega temporal: se lo llevó "+(x.v||"otro director")
+    : x.a === "tmpQuita" ? "Se quitó la marca de entrega temporal"
+    : x.a === "firmaE" ? "✍ General firmado en pantalla"+(x.v ? " · "+x.v : "")
+    : String(x.a);
+}
+function actividadHTML(ar){
+  const L = (ar && ar.log) || [];
+  if(!L.length) return "";
+  const f = t => new Date(t).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  return '<div class="card nxsec" data-dact><b class="tt">Actividad</b>'+L.slice(-8).reverse().map(x =>
+    '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px"><span class="muted" style="flex:0 0 100px;white-space:nowrap">'+esc(f(x.t))+'</span><span style="flex:1;min-width:0">'+esc(logTxt(x))+(x.u ? ' <span class="muted">· '+esc(x.u)+"</span>" : "")+"</span></div>").join("")+
+    (L.length > 8 ? '<p class="muted" style="font-size:11.5px;margin:8px 0 0">Se muestran los últimos 8 movimientos de '+L.length+".</p>" : "")+"</div>";
+}
+/* Avisos del reparto antes de entregar: lo raro contra su propio historial. Son avisos, no bloqueos. */
+function revisionDir(pid, suf){
+  const per = S.periodos[pid], ar = (per.areas||{})[suf]; if(!ar) return [];
+  const rows = (ar.rows||[]).filter(r => +r.monto > 0), av = [];
+  if(!rows.length) return av;
+  const asig = +ar.asignado || 0, suma = sumRows(ar);
+  if(asig > 0 && Math.abs(asig - suma) >= 0.005) av.push({ c: "#b3261e", t: "La suma no cuadra", d: (suma > asig ? "sobran " : "faltan ")+fmt$(Math.abs(suma - asig))+" respecto al asignado", ver: 1 });
+  const prev = Object.keys(S.periodos).filter(p => p < pid).sort();
+  const hist = {};   /* empId → montos de meses anteriores en esta dirección */
+  let mesesCon = 0;
+  for(const p of prev){
+    const rs = ((((S.periodos[p].areas||{})[suf])||{}).rows||[]).filter(r => +r.monto > 0);
+    if(rs.length) mesesCon++;
+    for(const r of rs) (hist[r.empId] = hist[r.empId] || []).push({ p, m: +r.monto });
+  }
+  const cuenta = {};
+  for(const r of rows){ const k = normTxt(nomEmp(r.empId)); cuenta[k] = (cuenta[k]||0) + 1; }
+  for(const r of rows){
+    const nom = nomEmp(r.empId), h = hist[r.empId] || [];
+    if(cuenta[normTxt(nom)] > 1){ if(!av.some(a => a.dup === normTxt(nom))) av.push({ c: "#b3261e", t: "Posible duplicado: "+nom, d: "aparece "+cuenta[normTxt(nom)]+" veces en el reparto de este mes", ver: 1, dup: normTxt(nom) }); }
+    if(mesesCon >= 1 && !h.length) av.push({ c: "#a3610c", t: "Persona nueva: "+nom, d: "primera vez que recibe en esta dirección · "+fmt$(+r.monto), emp: r.empId });
+    else if(h.length >= 3){
+      const med = medianaDe(h.slice(-6).map(x => x.m)), m = +r.monto;
+      if(med > 0 && (m > med * 1.6 || m < med * 0.5)) av.push({ c: "#a3610c", t: "Monto atípico: "+nom, d: fmt$(m)+" este mes · lo habitual ronda "+fmt$0(med), emp: r.empId });
+    }
+  }
+  /* misma persona (por nombre) con incentivo en otra dirección este mes */
+  const aqui = {}; rows.forEach(r => { aqui[normTxt(nomEmp(r.empId))] = nomEmp(r.empId); });
+  for(const x of Object.keys(per.areas||{})){
+    if(x === suf) continue;
+    for(const r of (per.areas[x].rows||[])){
+      const k = normTxt(nomEmp(r.empId));
+      if(+r.monto > 0 && aqui[k] && k.length > 5) av.push({ c: "#a3610c", t: "También en "+nomCorto(x)+": "+aqui[k], d: "recibe en dos direcciones este mes ("+fmt$(+r.monto)+" allá)", emp: r.empId });
+    }
+  }
+  /* alguien que recibió los últimos 3 meses seguidos y ahora no viene */
+  const ult3 = prev.slice(-3), ahora = {}; rows.forEach(r => { ahora[r.empId] = 1; });
+  if(ult3.length === 3){
+    for(const id of Object.keys(hist)){
+      if(!ahora[id] && ult3.every(p => hist[id].some(z => z.p === p))) av.push({ c: "#6b6b7a", t: "No viene este mes: "+nomEmp(id), d: "recibió los últimos 3 meses seguidos", emp: id });
+    }
+  }
+  return av;
+}
+function revisionHTML(pid, suf, x){
+  if(SOLO_LECTURA || !x.nRows || x.d[2]) return "";   /* solo antes de entregar */
+  const av = revisionDir(pid, suf);
+  if(!av.length) return '<div class="card" data-drev style="color:var(--ok);font-weight:600;font-size:13px">✓ Revisión sin avisos: la suma cuadra, sin personas nuevas, montos atípicos ni duplicados.</div>';
+  return '<div class="nxh" data-drev>Revisión antes de entregar · '+av.length+'</div><div class="card" style="padding:4px 14px">'+av.map(a =>
+    '<button class="nxrow" '+(a.emp ? 'data-emp2="'+esc(a.emp)+'"' : 'data-ver="'+esc(suf)+'"')+'><span class="nxdot" style="background:'+a.c+'"></span><span class="g"><span class="t">'+esc(a.t)+'</span><span class="d">'+esc(a.d)+'</span></span><span class="ch">›</span></button>').join("")+
+    '<p class="muted" style="margin:8px 0 6px;font-size:11px">Son avisos contra su propio historial, no bloqueos: revisa y entrega cuando estés conforme.</p></div>';
+}
+function modalCierre(){
+  const pid = ui.perSel, per = S.periodos[pid]; if(!per) return;
+  const E = dirsDelMes(pid).map(x => etapaDe(pid, x)), comp = E.filter(x => x.e === 5).length;
+  const pend = [0, 1, 2, 3, 4].map(i => ({ i, n: E.filter(x => x.e === i).length })).filter(z => z.n);
+  const r = (attrs, ic, t, d) => '<button class="nxrow" '+attrs+'><span style="width:24px;text-align:center;flex-shrink:0">'+ic+'</span><span class="g"><span class="t">'+t+'</span><span class="d">'+d+'</span></span><span class="ch">›</span></button>';
+  modal(['<h3>Cierre de '+esc(perLabel(pid))+"</h3>",
+    '<p class="muted" style="margin-top:4px;font-size:12.5px"><b style="color:'+(comp === E.length && E.length ? "var(--ok)" : "var(--ink)")+'">'+comp+" de "+E.length+"</b> direcciones completas (entregado, firmado y comprobado).</p>",
+    (pend.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'+pend.map(z => '<button class="nxetq" style="border:0;cursor:pointer;font-family:inherit;color:'+ETAPA_COL[z.i][0]+";background:"+ETAPA_COL[z.i][1]+'" data-ir="'+(z.i === 0 ? "dist" : "etapa:"+z.i)+'" data-cierra="1">'+ETAPA_TXT[z.i]+" · "+z.n+"</button>").join("")+"</div>"
+      : '<p style="color:var(--ok);font-weight:700;margin-top:8px">✓ Nada pendiente: el mes está listo para archivarse.</p>'),
+    '<div class="nxh" style="margin-top:16px">Expediente del mes</div>',
+    r('data-act="portadas"', "🗂", "Portadas de comprobación", "el listado de personal de cada dirección, en Word o PDF"),
+    r('data-act="vacExcel"', "📑", "Excel de la distribución", "recaudado, % y distribuido del mes"),
+    r('data-act="genLote"', "🧾", "PDF de recibos generales", "todos los del mes en un solo archivo"),
+    '<p class="muted" style="font-size:11.5px;margin-top:10px">El cierre no bloquea nada: el mes se puede seguir corrigiendo. Las comprobaciones firmadas ya viven en el Drive de la app.</p>',
+    '<div class="row" style="margin-top:12px"><button class="btn sm ghost grow" data-act="mClose">Cerrar</button></div>'].join(""));
+}
+
 /* ════════════ r41 · ANALÍTICA · HISTORIAL POR DIRECCIÓN · FICHA DE PERSONA · BÚSQUEDA ════════════ */
 const MES3 = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
 function mes3(pid){ return MES3[(+String(pid).slice(5, 7) || 1) - 1] + (String(pid).slice(5, 7) === "01" ? " " + String(pid).slice(2, 4) : ""); }
@@ -1773,10 +1871,10 @@ function loteAccion(v){
   if(v === "gen"){ ui.dirSelMode = false; ui.dirSelS = {}; abreGenerales(sufs); return; }
   if(v === "rel"){ modalAcuse(sufs); return; }
   let n = 0;
-  sufs.forEach(x => { const a = per.areas[x]; if(a && !a[v]){ a[v] = 1; n++; } });
+  sufs.forEach(x => { const a = per.areas[x]; if(a && !a[v]){ a[v] = 1; n++; logDir(pid, x, v, true); } });
   ui.dirSelMode = false; ui.dirSelS = {};
   save(); render();
-  pillMsg((v === "entregado" ? "💵 " : "✍ ")+n+(v === "entregado" ? (n === 1 ? " marcada como entregada" : " marcadas como entregadas") : (n === 1 ? " marcada como firmada" : " marcadas como firmadas"))+" · ↩ Deshacer si te equivocaste", true);
+  pillMsg((v === "entregado" ? "💵 " : "✍ ")+n+(v === "entregado" ? (n === 1 ? " marcada como entregada" : " marcadas como entregadas") : (n === 1 ? " marcada como firmada" : " marcadas como firmadas")), true, true);
 }
 
 /* ════════════ DIRECCIONES (r39): lista con buscador y filtros por etapa + detalle ════════════ */
@@ -1922,7 +2020,7 @@ function detalleDirHTML(pid, suf){
       '<button class="btn sm sec" data-act="waRem" data-suf="'+S_+'">💬 Recordar</button></div>'+
       '<div class="fila" style="gap:4px 18px">'+tog("data-solok", !!ar.solOk, "Ya se la pedí")+tog("data-remok", !!ar.remOk, "Ya le recordé")+"</div></div>") : "") : "")+
   "</div>";
-  const btnHist = A ? '<button class="btn ghost full" style="margin:2px 0 10px" data-hist="'+S_+'">📈 Historial: recaudado, distribuido y por empleado</button>' : "";
+  const btnHist = A ? '<button class="btn ghost full" style="margin:2px 0 10px" data-hist="'+S_+'">📈 Historial de esta dirección</button>' : "";
   if(!ar || !(x.asig > 0 || x.nRows)) {
     return cabeceraDirHTML(suf, x, c)+sigue+btnHist+secMonto;
   }
@@ -1963,7 +2061,7 @@ function detalleDirHTML(pid, suf){
     '<div class="fila">'+scansRowHTML(suf)+"</div>"+
     '<p class="muted" style="font-size:11.5px;margin:8px 0 0">🧾 el general firmado por el director · 👥 los individuales firmados por su personal.</p>'+
   "</div>";
-  return cabeceraDirHTML(suf, x, c)+sigue+btnHist+secMonto+secRec+secEnt+secComp;
+  return cabeceraDirHTML(suf, x, c)+sigue+revisionHTML(pid, suf, x)+btnHist+secMonto+secRec+secEnt+secComp+actividadHTML(ar);
 }
 function cabeceraDirHTML(suf, x, c){
   return '<button class="nxback" data-dirgo="">‹ Direcciones</button>'+
@@ -2114,8 +2212,8 @@ function renderInicio(){
         '<span class="g"><span class="t">' + p + '</span><span class="d">' + hechos + " de " + tot + (tot === 1 ? " dirección" : " direcciones") +
         (i === 0 && D.sugs.length ? " · ⭐ " + D.sugs.length + (D.sugs.length === 1 ? " sugerencia" : " sugerencias") : "") + '</span></span><span class="ch">›</span></button>';
     }).join("") +
-    '<button class="nxrow" data-act="portadas"><span class="nxnum' + (tot && D.comp === tot ? " ok" : "") + '">' + (tot && D.comp === tot ? "✓" : "6") + "</span>" +
-      '<span class="g"><span class="t">Cierre del mes</span><span class="d">expediente con las portadas de comprobación</span></span><span class="ch">›</span></button></div>';
+    '<button class="nxrow" data-act="cierre"><span class="nxnum' + (tot && D.comp === tot ? " ok" : "") + '">' + (tot && D.comp === tot ? "✓" : "6") + "</span>" +
+      '<span class="g"><span class="t">Cierre del mes</span><span class="d">qué falta y el expediente: portadas, Excel y generales</span></span><span class="ch">›</span></button></div>';
   const atajos = '<div class="nxh">Atajos</div><div class="nxataj">' +
     '<button class="btn ghost" data-act="agenda">📅 Agenda</button>' +
     '<button class="btn ghost" data-act="acuseTmp">🤝 Relación</button>' +
@@ -2276,7 +2374,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-18 · r41";
+const APP_VER = "2026-12-18 · r42";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -2771,6 +2869,7 @@ async function firmaOk(){
       }
     }catch(e){}
     gN.firmaE = { ts };
+    { const eF = gN.empId ? empById(gN.empId) : null; if(eF) logDir(ui.perSel, eF.area, "firmaE", eF.nombre); }
     save();
     clearTimeout(pushTimer); pushTimer = null; empujarEstado();
     closeModal(); ui.firmaIdx = null;
@@ -3491,7 +3590,7 @@ async function acuseGenGo(){
   if(!quien){ alert("Falta el nombre de quien se lleva el paquete."); return; }
   if(!libsPdf()){ alert("El PDF no está disponible en este navegador."); return; }
   const per = S.periodos[ui.perSel]; if(!per || !per.areas) return;
-  for(const sf of sels){ const arX = per.areas[sf]; if(arX) arX.tmpEnt = { quien, cargo, ts: Date.now() }; }
+  for(const sf of sels){ const arX = per.areas[sf]; if(arX){ arX.tmpEnt = { quien, cargo, ts: Date.now() }; logDir(ui.perSel, sf, "tmp", quien); } }
   S.cfg.acLugar = lugar;
   save();
   const blob = await acusePdf(sels, { quien, cargo, lugar, fecha });
@@ -6260,7 +6359,7 @@ document.addEventListener("click", ev => {
     if(inp){ inp.type = inp.type === "password" ? "text" : "password"; inp.focus(); }
     return;
   }
-  if(t.dataset.ir){ irDesdeInicio(t.dataset.ir); return; }
+  if(t.dataset.ir){ if(t.dataset.cierra) closeModal(); irDesdeInicio(t.dataset.ir); return; }
   if(t.dataset.dirgo !== undefined){
     const lst = document.querySelector(".nxsplit .nxlist"), yL = lst ? lst.scrollTop : 0, ancho = window.matchMedia("(min-width:1100px) and (pointer:fine)").matches;
     if(!t.dataset.dirgo) ui.dirYlista = ui.dirYlista || 0; else if(!ancho) ui.dirYlista = window.scrollY;
@@ -6288,7 +6387,7 @@ document.addEventListener("click", ev => {
     const sufE = t.dataset.entok2, conFirma = !!t.dataset.firma;
     ui.entAhora = "";
     marcarCampo(sufE, "entregado", true);
-    pillMsg("💵 "+nomCorto(sufE)+": entregado");
+    if(!conFirma) pillMsg("💵 "+nomCorto(sufE)+": entregado", false, true);
     if(conFirma){
       const perE = S.periodos[ui.perSel];
       const idxs = (perE.generales||[]).map((g,i)=>({g,i})).filter(x => { const e2 = x.g.empId ? empById(x.g.empId) : null; return e2 && e2.area === sufE && !x.g.firmaE; });
@@ -6323,7 +6422,7 @@ document.addEventListener("click", ev => {
   if(t.dataset.dirfil !== undefined){ ui.dirEt = t.dataset.dirfil; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
   if(t.dataset.dirmarca){
     marcarCampo(t.dataset.suf, t.dataset.dirmarca, true);
-    pillMsg(t.dataset.dirmarca === "entregado" ? "💵 Marcado como entregado" : "✍ Marcado como firmado");
+    pillMsg(t.dataset.dirmarca === "entregado" ? "💵 Marcado como entregado" : "✍ Marcado como firmado", false, true);
     return;
   }
   if(t.dataset.perpick){ ui.perSel = t.dataset.perpick; ui.genEdit = false; ui.fRec = []; closeModal(); render(); window.scrollTo(0, 0); return; }
@@ -6413,6 +6512,7 @@ document.addEventListener("click", ev => {
     ui.fRec = []; render(); window.scrollTo(0, 0);
   }
   else if(act==="navVuelve") navVuelve();
+  else if(act==="cierre") modalCierre();
   else if(act==="dirSelModo"){ ui.dirSelMode = !ui.dirSelMode; ui.dirSelS = {}; ui.dirSel = ""; const y = window.scrollY; render(); window.scrollTo(0, y); }
   else if(act==="genSelPdf") generalesSalida("pdf");
   else if(act==="genSelPrn") generalesSalida("prn");
@@ -6691,7 +6791,7 @@ document.addEventListener("click", ev => {
   else if(t.dataset.fw !== undefined){ wiz.fW = (wiz.fW===t.dataset.fw ? "" : t.dataset.fw); const y = window.scrollY; render(); window.scrollTo(0,y); }
   else if(t.dataset.aeq !== undefined){
     const sfA = t.dataset.aeq, arA = (S.periodos[ui.perSel]||{areas:{}}).areas[sfA];
-    if(arA){ arA.asignado = Math.round(sumRows(arA)*100)/100; syncGeneralConAsignado(ui.perSel, sfA); save(); const y = window.scrollY; render(); window.scrollTo(0,y); pillMsg("\u2713 Asignado de "+sfA+" = \u03a3 de sus recibos"); }
+    if(arA){ arA.asignado = Math.round(sumRows(arA)*100)/100; logDir(ui.perSel, sfA, "asignado", arA.asignado); syncGeneralConAsignado(ui.perSel, sfA); save(); const y = window.scrollY; render(); window.scrollTo(0,y); pillMsg("\u2713 Asignado de "+sfA+" = \u03a3 de sus recibos"); }
   }
   else if(t.dataset.mgalta !== undefined){
     const iF = +t.dataset.mgalta;
@@ -6783,8 +6883,9 @@ document.addEventListener("click", ev => {
     if(!sugK) return;
     if(!S.periodos[ui.perSel].areas[sufK]) S.periodos[ui.perSel].areas[sufK] = { asignado: 0, rows: [] };
     S.periodos[ui.perSel].areas[sufK].asignado = sugK.monto;
+    logDir(ui.perSel, sufK, "sug", sugK.monto);
     save(); render();
-    pillMsg("⭐ "+sufK+": quedó asignado "+fmt$(sugK.monto)+" — tomado de la sugerencia", true);
+    pillMsg("⭐ "+sufK+": quedó asignado "+fmt$(sugK.monto)+" — tomado de la sugerencia", true, true);
   }
   else if(t.dataset.acstodo !== undefined){
     const mA = t.dataset.acstodo;
@@ -6796,7 +6897,7 @@ document.addEventListener("click", ev => {
     const perT = S.periodos[ui.perSel]; const arT = perT && perT.areas ? perT.areas[t.dataset.acusedel] : null;
     if(!arT || !arT.tmpEnt) return;
     if(!confirm("¿Quitar la marca de entrega temporal de "+t.dataset.acusedel+"?\n\nHazlo cuando ya te hayan regresado el recibo general y los individuales firmados.")) return;
-    delete arT.tmpEnt;
+    delete arT.tmpEnt; logDir(ui.perSel, t.dataset.acusedel, "tmpQuita", null);
     save(); render();
     pillMsg("🤝 Marca de entrega temporal quitada de "+t.dataset.acusedel);
   }
@@ -7209,6 +7310,7 @@ document.addEventListener("change", ev => {
     const suf = t.dataset.asig, pid = ui.perSel;
     if(!S.periodos[pid].areas[suf]) S.periodos[pid].areas[suf] = {asignado:0, rows:[]};
     S.periodos[pid].areas[suf].asignado = parseMonto(t.value);
+    logDir(pid, suf, "asignado", S.periodos[pid].areas[suf].asignado);
     save(); render();
   }
   else if(t.dataset.rowm !== undefined){
@@ -7398,7 +7500,7 @@ document.addEventListener("input", ev => {
 
 /* ── Mensajito flotante de estado ── */
 let pillTimer = null;
-function pillMsg(txt, lento){
+function pillMsg(txt, lento, conDeshacer){
   let el = document.getElementById("pill");
   if(!el){
     el = document.createElement("div");
@@ -7409,11 +7511,18 @@ function pillMsg(txt, lento){
     document.body.appendChild(el);
   }
   el.textContent = txt;
+  if(conDeshacer && !SOLO_LECTURA){
+    const b = document.createElement("button");
+    b.textContent = "Deshacer"; b.setAttribute("data-act", "deshacer");
+    b.style.cssText = "margin-left:10px;background:none;border:0;color:#e3cf8a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:2px 0;pointer-events:auto";
+    el.appendChild(b);
+  }
+  el.style.pointerEvents = conDeshacer ? "auto" : "none";
   const barraSel = document.querySelector(".nxbarra");
   el.style.setProperty("--pillExtra", barraSel ? (barraSel.offsetHeight + 8) + "px" : "0px");   /* que no tape la barra de selección */
   el.style.opacity = "1";
   clearTimeout(pillTimer);
-  pillTimer = setTimeout(() => { el.style.opacity = "0"; }, lento ? 5200 : 2200);
+  pillTimer = setTimeout(() => { el.style.opacity = "0"; el.style.pointerEvents = "none"; }, conDeshacer ? 7000 : lento ? 5200 : 2200);
 }
 /* Adoptar un estado que viene del servidor (cancela cualquier envío pendiente) */
 function adoptarEstado(rev, estado){
@@ -7426,6 +7535,7 @@ function marcarCampo(suf, campo, valor){
   const per = S.periodos[ui.perSel];
   if(!per || !per.areas || !per.areas[suf]) return;
   per.areas[suf][campo] = valor;
+  logDir(ui.perSel, suf, campo, !!valor);
   if(SOLO_LECTURA){
     api("marcas.set", { pid: ui.perSel, suf, campo, valor }).then(r => {
       REV = r.rev; ultimoGuardado = JSON.stringify(S);

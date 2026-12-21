@@ -1930,7 +1930,7 @@ function listaDirsHTML(pid){
       const enSel = !!(ui.dirSelMode && ui.dirSelS && ui.dirSelS[x.suf]);
       const malo = x.e === 2 && x.nRows > 0;
       const est = x.e === 0 ? (sg ? "Sin asignar · hay sugerencia" : "Sin asignar")
-        : x.e === 2 ? (malo ? "El reparto no cuadra" : "Falta reparto")+(x.ar.tmpEnt ? " · entrega temporal" : "")
+        : x.e === 2 ? (malo ? "El reparto no cuadra" : "Falta reparto"+(x.ar.solOk ? " · ya pedido" : ""))+(x.ar.tmpEnt ? " · entrega temporal" : "")
         : x.e === 3 && x.ar.tmpEnt ? "Falta firma · entrega temporal" : ETAPA_TXT[x.e];
       return '<button class="nxfila'+((ui.dirSelMode ? enSel : ui.dirSel === x.suf) ? " on" : "")+'" '+(ui.dirSelMode ? "data-dirpick" : "data-dirgo")+'="'+esc(x.suf)+'">'+
         (ui.dirSelMode ? '<span class="ck">'+(enSel ? "☑" : "☐")+"</span>" : '<span class="nxdot" style="background:'+(malo ? "#b3261e" : ETAPA_COL[x.e][0])+'"></span>')+
@@ -1998,10 +1998,24 @@ function detalleDirHTML(pid, suf){
     if(A) alt = (gF.length && !gF.every(g => g.firmaE) ? '<button class="nxlnk" data-gfirma="'+S_+'">Firmar el recibo general en pantalla</button><span class="muted" style="margin:0 8px">·</span>' : "")+
       '<button class="nxlnk" data-act="acuseTmp" data-suf="'+S_+'">Se lo lleva otro director</button>';
   } else if(x.e === 2 && !x.nRows){
-    txt = "Ya se entregó. Ahora pídele al director su reparto por persona.";
-    if(A){ prim = '<button class="btn full wa" data-act="waSol" data-suf="'+S_+'">💬 Pedir su reparto por WhatsApp</button>';
-      alt = '<label class="nxlnk" style="display:inline-block;cursor:pointer;margin:0">Cargar el Excel que me mandó<input type="file" accept=".xlsx,.xls,.csv" data-fmes="'+S_+'" hidden></label>'+
-        '<span class="muted" style="margin:0 8px">·</span><button class="nxlnk" data-act="capManual" data-suf="'+S_+'">Capturarlo yo</button>'; }
+    /* tres momentos: pedírselo → confirmar que el mensaje sí se envió → esperar su Excel */
+    const envP = ((ar.envios||[]).slice().reverse().find(z => z.tipo !== "recibos")) || null;
+    const cuando = envP ? (() => { const f = new Date(envP.ts); return String(f.getDate()).padStart(2,"0")+"/"+String(f.getMonth()+1).padStart(2,"0")+" "+String(f.getHours()).padStart(2,"0")+":"+String(f.getMinutes()).padStart(2,"0"); })() : "";
+    const lnkExcel = '<label class="nxlnk" style="display:inline-block;cursor:pointer;margin:0">Cargar el Excel que me mandó<input type="file" accept=".xlsx,.xls,.csv" data-fmes="'+S_+'" hidden></label>';
+    const pto = '<span class="muted" style="margin:0 8px">·</span>';
+    if(ar.solOk){
+      txt = "Ya le pediste su reparto"+(cuando ? " ("+cuando+")" : "")+". Cuando te lo mande, cárgalo aquí.";
+      if(A){ prim = '<label class="btn full" data-dsigexcel>Cargar el Excel del director<input type="file" accept=".xlsx,.xls,.csv" data-fmes="'+S_+'" hidden></label>';
+        alt = '<button class="nxlnk" data-act="capManual" data-suf="'+S_+'">Capturarlo yo</button>'+pto+'<button class="nxlnk" data-act="waRem" data-suf="'+S_+'">Recordarle por WhatsApp</button>'; }
+    } else if(envP){
+      txt = "Abriste el mensaje para pedirle su reparto ("+cuando+"). ¿Sí se lo enviaste?";
+      if(A){ prim = '<button class="btn full" data-dirmarca="solOk" data-suf="'+S_+'">Sí, ya se lo pedí</button>';
+        alt = '<button class="nxlnk" data-act="waSol" data-suf="'+S_+'">Abrir WhatsApp otra vez</button>'+pto+lnkExcel; }
+    } else {
+      txt = "Ya se entregó. Ahora pídele al director su reparto por persona.";
+      if(A){ prim = '<button class="btn full wa" data-act="waSol" data-suf="'+S_+'">💬 Pedir su reparto por WhatsApp</button>';
+        alt = lnkExcel+pto+'<button class="nxlnk" data-act="capManual" data-suf="'+S_+'">Capturarlo yo</button>'; }
+    }
   } else if(x.e === 2){
     const dif = x.suma - x.asig;
     txt = "El reparto no cuadra: "+(dif > 0 ? "sobran " : "faltan ")+fmt$(Math.abs(dif))+" respecto al asignado.";
@@ -2094,7 +2108,7 @@ function detalleDirHTML(pid, suf){
   const sc = x.sc || { g: 0, i: 0 };
   const resEnt = (x.asig ? fmt$(x.asig) : "sin monto")+" · "+(ar.entregado ? OK("entregado") : ar.tmpEnt ? "entrega temporal · se lo llevó "+esc(ar.tmpEnt.quien||"otro director") : "por entregar")+
     (citaTxt && !ar.entregado && !ar.tmpEnt ? " · "+esc(citaTxt) : "")+(A && firmGen ? " · general firmado" : "");
-  const resRep = x.nRows ? fmt$(sR)+" · "+nRec+(nRec === 1 ? " persona" : " personas")+" · "+(cuadra ? OK("cuadra") : '<span style="color:var(--err);font-weight:600">no cuadra</span>') : "aún no lo manda el director";
+  const resRep = x.nRows ? fmt$(sR)+" · "+nRec+(nRec === 1 ? " persona" : " personas")+" · "+(cuadra ? OK("cuadra") : '<span style="color:var(--err);font-weight:600">no cuadra</span>') : (ar.solOk ? "ya se lo pediste · aún no lo manda" : "falta pedírselo al director");
   const resRec = nRec && cuadra ? nRec+(nRec === 1 ? " recibo" : " recibos")+(ar.envOk ? " · "+OK("enviados al director") : " · sin enviar") : "se generan con el reparto";
   const resComp = (ar.firmado ? OK("firmados recibidos") : "sin firmar")+" · "+(sc.g > 0 && sc.i > 0 ? OK("comprobado") : sc.g > 0 ? "faltan los individuales" : sc.i > 0 ? "falta el general" : "sin comprobaciones");
   const av = (A && x.nRows && !x.d[3]) ? revisionDir(pid, suf) : null;   /* mientras no estén firmados */
@@ -2176,7 +2190,7 @@ function atencionDe(pid, D){
       const dif = x.suma - x.asig;
       at.push({ c: ROJ, t: nom + ": el reparto no cuadra", d: (dif > 0 ? "sobran " : "faltan ") + fmt$(Math.abs(dif)) + " respecto al asignado", ir: "dir:" + x.suf });
     } else if(x.e === 2){
-      at.push({ c: AMB, t: nom + ": ya se entregó y falta su reparto", d: "pídele su Excel al director, o captúralo tú", ir: "dir:" + x.suf });
+      at.push({ c: AMB, t: nom + ": ya se entregó y falta su reparto", d: x.ar.solOk ? "ya se lo pediste: recuérdale, o captúralo tú" : "pídele su Excel al director, o captúralo tú", ir: "dir:" + x.suf });
     }
     if(x.ar.tmpEnt && !x.ar.firmado){
       const n = diasDesde(x.ar.tmpEnt.ts);
@@ -2429,7 +2443,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-21 · r47";
+const APP_VER = "2026-12-21 · r48";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -6483,7 +6497,7 @@ document.addEventListener("click", ev => {
   if(t.dataset.dirfil !== undefined){ ui.dirEt = t.dataset.dirfil; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
   if(t.dataset.dirmarca){
     marcarCampo(t.dataset.suf, t.dataset.dirmarca, true);
-    pillMsg(t.dataset.dirmarca === "entregado" ? "💵 Marcado como entregado" : "✍ Marcado como firmado", false, true);
+    pillMsg(t.dataset.dirmarca === "entregado" ? "💵 Marcado como entregado" : t.dataset.dirmarca === "solOk" ? "💬 Marcado como pedido" : "✍ Marcado como firmado", false, true);
     return;
   }
   if(t.dataset.perpick){ ui.perSel = t.dataset.perpick; ui.genEdit = false; ui.fRec = []; closeModal(); render(); window.scrollTo(0, 0); return; }

@@ -1931,7 +1931,8 @@ function listaDirsHTML(pid){
       const malo = x.e === 2 && x.nRows > 0;
       const est = x.e === 0 ? (sg ? "Sin asignar · hay sugerencia" : "Sin asignar")
         : x.e === 2 ? (malo ? "El reparto no cuadra" : "Falta reparto"+(x.ar.solOk ? " · ya pedido" : ""))+(x.ar.tmpEnt ? " · entrega temporal" : "")
-        : x.e === 3 && x.ar.tmpEnt ? "Falta firma · entrega temporal" : ETAPA_TXT[x.e];
+        : x.e === 3 ? (x.ar.envOk ? "Falta firma" : "Reparto listo · falta enviar recibos")+(x.ar.tmpEnt ? " · entrega temporal" : "")
+        : ETAPA_TXT[x.e];
       return '<button class="nxfila'+((ui.dirSelMode ? enSel : ui.dirSel === x.suf) ? " on" : "")+'" '+(ui.dirSelMode ? "data-dirpick" : "data-dirgo")+'="'+esc(x.suf)+'">'+
         (ui.dirSelMode ? '<span class="ck">'+(enSel ? "☑" : "☐")+"</span>" : '<span class="nxdot" style="background:'+(malo ? "#b3261e" : ETAPA_COL[x.e][0])+'"></span>')+
         '<span class="g"><span class="t">'+(posArea(x.suf) < 99 ? posArea(x.suf)+". " : "")+esc(nomCorto(x.suf))+'</span><span class="d">'+est+"</span></span>"+
@@ -2022,9 +2023,26 @@ function detalleDirHTML(pid, suf){
     if(A){ prim = '<button class="btn full" data-ver="'+S_+'">✎ Abrir el reparto</button>';
       alt = sR > 0 ? '<button class="nxlnk" data-aeq="'+S_+'">Igualar el asignado a la suma ('+fmt$(sR)+")</button>" : ""; }
   } else if(x.e === 3){
-    txt = ar.tmpEnt ? "Se lo llevó "+(ar.tmpEnt.quien||"otro director")+": faltan los recibos firmados de regreso." : "El reparto ya cuadra. Falta que te regresen los recibos firmados.";
-    prim = '<button class="btn full" data-dirmarca="firmado" data-suf="'+S_+'">✍ Ya me regresaron los recibos firmados</button>';
-    if(A && gF.length && !gF.every(g => g.firmaE)) alt = '<button class="nxlnk" data-gfirma="'+S_+'">Firmar el general aquí, en pantalla</button>';
+    /* tres momentos: enviarle los recibos en PDF → confirmar que sí se enviaron → esperar que regresen firmados */
+    const envR = ((ar.envios||[]).slice().reverse().find(z => z.tipo === "recibos")) || null;
+    const cuandoR = envR ? (() => { const f = new Date(envR.ts); return String(f.getDate()).padStart(2,"0")+"/"+String(f.getMonth()+1).padStart(2,"0")+" "+String(f.getHours()).padStart(2,"0")+":"+String(f.getMinutes()).padStart(2,"0"); })() : "";
+    const ptoR = '<span class="muted" style="margin:0 8px">·</span>';
+    const lnkPdf = '<button class="nxlnk" data-act="pdfDl" data-suf="'+S_+'">Descargar el PDF</button>';
+    const lnkGen = (A && gF.length && !gF.every(g => g.firmaE)) ? '<button class="nxlnk" data-gfirma="'+S_+'">Firmar el general en pantalla</button>' : "";
+    if(ar.envOk){
+      txt = ar.tmpEnt ? "Se lo llevó "+(ar.tmpEnt.quien||"otro director")+" y ya tiene sus recibos: falta que regresen firmados."
+        : "Ya le enviaste los recibos"+(cuandoR ? " ("+cuandoR+")" : "")+". Falta que te los regresen firmados.";
+      prim = '<button class="btn full" data-dirmarca="firmado" data-suf="'+S_+'">✍ Ya me regresaron los recibos firmados</button>';
+      alt = lnkGen+(lnkGen ? ptoR : "")+'<button class="nxlnk" data-act="pdfWa" data-suf="'+S_+'">Reenviar los recibos</button>';
+    } else if(envR){
+      txt = "Preparaste el envío de los recibos ("+cuandoR+"). ¿Sí se los enviaste al director?";
+      prim = '<button class="btn full" data-dirmarca="envOk" data-suf="'+S_+'">Sí, ya se los envié</button>';
+      alt = '<button class="nxlnk" data-act="pdfWa" data-suf="'+S_+'">Enviar otra vez</button>'+ptoR+lnkPdf;
+    } else {
+      txt = "El reparto ya cuadra. Envíale al director "+(nRec === 1 ? "el recibo individual" : "los "+nRec+" recibos individuales")+" en PDF para que los firmen.";
+      prim = '<button class="btn full wa" data-act="pdfWa" data-suf="'+S_+'" data-dsigpdf>📤 Enviar los recibos en PDF por WhatsApp</button>';
+      alt = lnkPdf+ptoR+'<button class="nxlnk" data-dirmarca="envOk" data-suf="'+S_+'">Ya se los envié</button>';
+    }
   } else if(x.e === 4){
     const faltaG = !(x.sc && x.sc.g > 0), faltaI = !(x.sc && x.sc.i > 0);
     txt = "Último paso: "+(faltaG && faltaI ? "sube el general firmado y los individuales." : faltaG ? "falta subir el general firmado." : "falta subir los individuales firmados.");
@@ -2191,6 +2209,9 @@ function atencionDe(pid, D){
       at.push({ c: ROJ, t: nom + ": el reparto no cuadra", d: (dif > 0 ? "sobran " : "faltan ") + fmt$(Math.abs(dif)) + " respecto al asignado", ir: "dir:" + x.suf });
     } else if(x.e === 2){
       at.push({ c: AMB, t: nom + ": ya se entregó y falta su reparto", d: x.ar.solOk ? "ya se lo pediste: recuérdale, o captúralo tú" : "pídele su Excel al director, o captúralo tú", ir: "dir:" + x.suf });
+    }
+    if(x.e === 3 && !x.ar.envOk){
+      at.push({ c: VIN, t: nom + ": reparto listo, faltan enviar sus recibos", d: "mándale el PDF de los individuales para que los firmen", ir: "dir:" + x.suf });
     }
     if(x.ar.tmpEnt && !x.ar.firmado){
       const n = diasDesde(x.ar.tmpEnt.ts);
@@ -2443,7 +2464,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-21 · r48";
+const APP_VER = "2026-12-21 · r49";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -6497,7 +6518,7 @@ document.addEventListener("click", ev => {
   if(t.dataset.dirfil !== undefined){ ui.dirEt = t.dataset.dirfil; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
   if(t.dataset.dirmarca){
     marcarCampo(t.dataset.suf, t.dataset.dirmarca, true);
-    pillMsg(t.dataset.dirmarca === "entregado" ? "💵 Marcado como entregado" : t.dataset.dirmarca === "solOk" ? "💬 Marcado como pedido" : "✍ Marcado como firmado", false, true);
+    pillMsg(t.dataset.dirmarca === "entregado" ? "💵 Marcado como entregado" : t.dataset.dirmarca === "solOk" ? "💬 Marcado como pedido" : t.dataset.dirmarca === "envOk" ? "📤 Recibos marcados como enviados" : "✍ Marcado como firmado", false, true);
     return;
   }
   if(t.dataset.perpick){ ui.perSel = t.dataset.perpick; ui.genEdit = false; ui.fRec = []; closeModal(); render(); window.scrollTo(0, 0); return; }

@@ -6,7 +6,7 @@
 <title>INCENTIFY LITE</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./iconos/apple-touch-icon.png">
-<meta name="theme-color" content="#7D2342">
+<meta name="theme-color" content="#3A5A80">
 <script src="./config.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -438,7 +438,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 :root{
   --bg:#f4f4f6; --card:#ffffff; --line:#e3e3e8; --lineM:#cfcfd8;
   --ink:#1d1d2b; --soft:#6b6b7a; --mut:#767683;
-  --vino:#7D2342; --vinoD:#5e1a32; --vinoBg:#f7edf1;
+  /* color de marca (r46): azul pizarra, más descansado que el guinda. Los nombres --vino* se conservan por compatibilidad */
+  --vino:#3A5A80; --vinoD:#2B4563; --vinoBg:#EDF2F8; --vinoBd:#CBD8E8;
   --ok:#0e7a4f; --okBg:#e9f7f0; --okBd:#b9e4cf;
   --warn:#a3610c; --warnBg:#fdf3e2; --warnBd:#f3d9a8;
   --err:#b3261e; --errBg:#fdecea; --errBd:#f5c6c1;
@@ -517,7 +518,7 @@ button{cursor:pointer}
 .banner.ok{background:var(--okBg); border-color:var(--okBd); color:var(--ok)}
 .banner.warn{background:var(--warnBg); border-color:var(--warnBd); color:var(--warn)}
 .banner.err{background:var(--errBg); border-color:var(--errBd); color:var(--err)}
-.banner.info{background:var(--vinoBg); border-color:#ecc9d4; color:var(--vinoD)}
+.banner.info{background:var(--vinoBg); border-color:var(--vinoBd); color:var(--vinoD)}
 .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
 .row>.grow{flex:1; min-width:0}
 .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
@@ -685,7 +686,7 @@ table.t td.r,table.t th.r{text-align:right}
   #bottomnav button.on{ color:var(--vino); }
   #bottomnav .fab{ background:var(--vino); color:#fff; width:52px; height:52px; border-radius:16px;
     align-items:center; justify-content:center; font-size:25px; line-height:1;
-    margin-top:-16px; box-shadow:0 6px 14px rgba(125,35,66,.35); padding:0; min-width:0; }
+    margin-top:-16px; box-shadow:0 6px 14px rgba(29,29,43,.25); padding:0; min-width:0; }
   main{ padding-bottom:calc(86px + env(safe-area-inset-bottom,0px)) !important; }
   .row > .cabrec{ flex:1 1 100%; }
   #perSelR{ font-size:15px; }
@@ -1903,7 +1904,7 @@ function loteAccion(v){
 /* ════════════ DIRECCIONES (r39): lista con buscador y filtros por etapa + detalle ════════════ */
 let dirModo = (function(){ try{ return localStorage.getItem("il_dirmodo") === "tarjetas" ? "tarjetas" : "lista"; }catch(e){ return "lista"; } })();
 const ETAPA_TXT = ["Sin asignar", "Por entregar", "Falta reparto", "Falta firma", "Falta comprobar", "Completa"];
-const ETAPA_COL = [["#6d5a14","#f8f3e3"], ["#7D2342","#f7edf1"], ["#a3610c","#fdf3e2"], ["#7D2342","#f7edf1"], ["#4b4b5a","#ececf1"], ["#0e7a4f","#e9f7f0"]];
+const ETAPA_COL = [["#6d5a14","#f8f3e3"], ["var(--vino)","var(--vinoBg)"], ["#a3610c","#fdf3e2"], ["var(--vino)","var(--vinoBg)"], ["#4b4b5a","#ececf1"], ["#0e7a4f","#e9f7f0"]];
 function etqEtapa(e){ return '<span class="nxetq" style="color:'+ETAPA_COL[e][0]+";background:"+ETAPA_COL[e][1]+'">'+(e === 5 ? "✓ " : "")+ETAPA_TXT[e]+"</span>"; }
 function dirModoListo(){ return dirModo === "lista" && tab === "recibos" && !ui.dirSub && !(ui.vac && !SOLO_LECTURA) && !!S.periodos[ui.perSel]; }
 function dirsFiltradas(pid){
@@ -2159,7 +2160,7 @@ function inicioDatos(pid){
 }
 function atencionDe(pid, D){
   const at = [];
-  const DOR = "#C3AB5C", ROJ = "#b3261e", AMB = "#a3610c", VIN = "#7D2342", GRI = "#6b6b7a";
+  const DOR = "#C3AB5C", ROJ = "#b3261e", AMB = "#a3610c", VIN = "var(--vino)", GRI = "#6b6b7a";
   if(D.sugs.length) at.push({ c: DOR, t: "⭐ " + D.sugs.length + (D.sugs.length === 1 ? " sugerencia por aceptar" : " sugerencias por aceptar"),
     d: D.sugs.slice(0, 4).map(x => nomCorto(x.suf) + " " + fmt$0(x.sug.monto)).join(" · ") + (D.sugs.length > 4 ? " · …" : ""), ir: "dist" });
   if(D.c.bolsa > 0 && D.c.porAsignar !== 0 && D.E.some(x => x.asig > 0)){
@@ -2426,7 +2427,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-21 · r45";
+const APP_VER = "2026-12-21 · r46";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -3030,7 +3031,7 @@ function pasoStripHTML(suf, ar, cuadra, nRows){
   if(iAct < 0) iAct = pasos.length;
   const chips = pasos.map((x, i) => {
     const extra = x.c ? ' data-pasoc="'+esc(suf)+'"' : "";
-    if(x.d)        return "<span"+extra+' style="color:#7D2342;font-weight:700;white-space:nowrap">✓ '+x.t+"</span>";
+    if(x.d)        return "<span"+extra+' style="color:var(--vino);font-weight:700;white-space:nowrap">✓ '+x.t+"</span>";
     if(i === iAct) return "<span"+extra+' style="color:#8a7430;font-weight:700;white-space:nowrap">● '+x.t+"</span>";
     return "<span"+extra+' style="color:#9a9aa0;white-space:nowrap">○ '+x.t+"</span>";
   }).join('<span style="color:#c9c9cf">›</span>');
@@ -3983,7 +3984,7 @@ async function refrescaScanChips(){
     });
     document.querySelectorAll("[data-pasoc]").forEach(el => {
       const v = c[el.dataset.pasoc];
-      if(v && v.g > 0 && v.i > 0){ el.style.color = "#7D2342"; el.style.fontWeight = "700"; el.textContent = "✓ Comprobado"; }
+      if(v && v.g > 0 && v.i > 0){ el.style.color = "var(--vino)"; el.style.fontWeight = "700"; el.textContent = "✓ Comprobado"; }
     });
   }catch(e){}
 }

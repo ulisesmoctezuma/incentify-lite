@@ -791,6 +791,18 @@ button.nxdir.on{border-color:var(--vino);background:var(--vinoBg)}
 .nxacb .fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .nxacb .sub{font-size:12.5px;color:var(--soft);margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
 .nxacb label.btn{margin:0}
+/* r44 · dentro de cada sección: renglones "qué es | lo que hay y lo que puedes hacer", siempre en el mismo orden */
+.nxkv{display:grid;grid-template-columns:1fr;gap:4px 16px;padding:12px 0;border-top:1px dashed var(--line)}
+.nxkv:first-child{border-top:0;padding-top:0}
+.nxkv:last-child{padding-bottom:0}
+.nxkv > .k{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--soft);padding-top:2px}
+.nxkv > .v{min-width:0;font-size:13.5px}
+.nxkv .dato{font-size:13.5px}
+.nxkv .fila{margin-top:8px}
+.nxkv .fila:first-child{margin-top:0}
+.nxkv .nxtog{min-height:32px}
+.nxkv .nxlnk{padding:0;font-size:12.5px;font-weight:600}
+@media (min-width:560px){ .nxkv{grid-template-columns:118px minmax(0,1fr)} .nxkv > .k{padding-top:4px} }
 .nxacb .btn.sm{font-weight:600}
 @media (min-width:1100px) and (pointer:fine){
   .nxsplit{display:grid;grid-template-columns:360px minmax(0,640px);gap:0 32px;align-items:start}
@@ -2011,63 +2023,64 @@ function detalleDirHTML(pid, suf){
                    : '<span class="tag err">no cuadra</span>');
   const ue = ultimoEnvio(suf, pid);
   const G = "btn sm ghost";
+  const kv = (k, v) => '<div class="nxkv"><div class="k">'+k+'</div><div class="v">'+v+"</div></div>";
+  const fila = h => '<div class="fila">'+h+"</div>";
+  const montoFmt = x.asig ? x.asig.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+  /* ── monto y reparto ── */
   const cuerpoMonto =
-    '<div class="fila" style="margin-top:0;align-items:flex-end;gap:10px">'+
-      (A ? '<div style="max-width:170px"><label style="font-size:11px">Monto asignado</label><input class="num" inputmode="decimal" data-asig="'+S_+'" value="'+(x.asig||"")+'" placeholder="0.00"></div>' : "")+
-      (x.nRows ? '<div style="font-size:12.5px;padding-bottom:9px"><span class="muted">Reparto</span> <b>'+fmt$(sR)+'</b> <span class="muted">· '+nRec+(nRec === 1 ? " persona" : " personas")+"</span></div>" : '<div class="muted" style="font-size:12.5px;padding-bottom:9px">sin reparto cargado</div>')+
-      (st ? '<div style="padding-bottom:8px">'+st+"</div>" : "")+
-    "</div>"+
-    (sg ? '<div class="fila"><button class="btn sm" data-sug="'+S_+'" style="border:1.5px dashed #C3AB5C;background:rgba(195,171,92,.12);color:#6d5a14;font-weight:700">⭐ Sugerencia '+fmt$(sg.monto)+" · ver por qué</button></div>" : "")+
-    (ar && x.asig > 0 || (ar && x.nRows) ? (A ? '<div class="fila">'+
-      (x.nRows ? '<button class="'+G+'" data-ver="'+S_+'">Ver o editar el reparto</button>' : '<button class="'+G+'" data-act="capManual" data-suf="'+S_+'">Capturarlo yo</button>')+
-      '<label class="'+G+'">Cargar Excel del director<input type="file" accept=".xlsx,.xls,.csv" data-fmes="'+S_+'" hidden></label>'+
-    "</div>"+
-    (cuadra ? "" : '<div class="sub">Pedir al director por WhatsApp'+(ue ? ' · <span class="tag">'+esc(ue)+"</span>" : "")+
-      '<div class="fila"><button class="'+G+'" data-act="waSol" data-suf="'+S_+'">Pedir distribución</button>'+
-      '<button class="'+G+'" title="Mensaje + plantilla Excel pre-llenada" data-act="plantillaWA" data-suf="'+S_+'">Con plantilla</button>'+
-      '<button class="'+G+'" data-act="waRem" data-suf="'+S_+'">Recordar</button></div>'+
-      '<div class="fila" style="gap:4px 18px">'+tog("data-solok", !!ar.solOk, "Ya se la pedí")+tog("data-remok", !!ar.remOk, "Ya le recordé")+"</div></div>") : "") : "");
+    kv("Asignado", (A ? '<input class="num" inputmode="decimal" data-asig="'+S_+'" value="'+montoFmt+'" placeholder="0.00" aria-label="Monto asignado" style="max-width:190px">' : '<span class="dato"><b>'+(x.asig ? fmt$(x.asig) : "—")+"</b></span>")+
+      (sg ? fila('<button class="btn sm" data-sug="'+S_+'" style="border:1.5px dashed #C3AB5C;background:rgba(195,171,92,.12);color:#6d5a14;font-weight:700">⭐ Sugerencia '+fmt$(sg.monto)+" · ver por qué</button>") : ""))+
+    (ar && (x.asig > 0 || x.nRows) ?
+      kv("Reparto", '<div class="fila" style="gap:6px 10px"><span class="dato">'+(x.nRows ? "<b>"+fmt$(sR)+"</b> · "+nRec+(nRec === 1 ? " persona" : " personas") : '<span class="muted">aún no se carga</span>')+"</span>"+st+"</div>"+
+        (A ? fila((x.nRows ? '<button class="'+G+'" data-ver="'+S_+'">Ver o editar</button>' : '<button class="'+G+'" data-act="capManual" data-suf="'+S_+'">Capturarlo yo</button>')+
+          '<label class="'+G+'">'+(x.nRows ? "Cargar otro Excel" : "Cargar Excel del director")+'<input type="file" accept=".xlsx,.xls,.csv" data-fmes="'+S_+'" hidden></label>') : ""))+
+      (A && !cuadra ? kv("Pedirlo", (ue ? '<div class="fila"><span class="tag">'+esc(ue)+"</span></div>" : "")+
+        fila('<button class="'+G+'" data-act="waSol" data-suf="'+S_+'">Pedir por WhatsApp</button>'+
+          '<button class="'+G+'" title="Mensaje + plantilla Excel pre-llenada" data-act="plantillaWA" data-suf="'+S_+'">Con plantilla</button>'+
+          '<button class="'+G+'" data-act="waRem" data-suf="'+S_+'">Recordar</button>')+
+        '<div class="fila" style="gap:0 18px">'+tog("data-solok", !!ar.solOk, "Ya se la pedí")+tog("data-remok", !!ar.remOk, "Ya le recordé")+"</div>") : "")
+    : "");
   const filaHist = A ? '<div class="nxac"><button class="nxach" data-hist="'+S_+'"><span class="g"><span class="t">Historial</span><span class="d">recaudado, distribuido y por empleado, mes a mes</span></span><span class="ch">›</span></button></div>' : "";
   if(!ar || !(x.asig > 0 || x.nRows)) {
     return cabeceraDirHTML(suf, x, c)+sigue+'<div class="card" style="margin-top:14px" data-dsolo>'+cuerpoMonto+"</div>"+(filaHist ? '<div class="card nxacs">'+filaHist+"</div>" : "");
   }
-  /* ── recibos ── */
+  /* ── recibos: general e individuales con las mismas acciones, en el mismo orden ── */
   const firmGen = gF.length && gF.every(g => g.firmaE);
-  const gen = !A ? "" : (!per.generales
-    ? '<div class="fila" style="margin-top:0"><span class="grow muted" style="font-size:12.5px">General: aún no se genera la lista del mes</span><button class="'+G+'" data-act="genCrear">Generar</button></div>'
+  const gen = !A ? "" : kv("General", !per.generales
+    ? '<div class="fila"><span class="muted">aún no se genera la lista del mes</span><button class="'+G+'" data-act="genCrear">Generar</button></div>'
     : !gF.length
-      ? '<div class="fila" style="margin-top:0"><span class="grow muted" style="font-size:12.5px">General: sin recibo</span><button class="'+G+'" data-gnew="'+S_+'">Crear</button></div>'
-      : '<div style="font-size:13px"><b>General</b> · '+gF.map(g => { const e2 = empById(g.empId)||{}; return esc(String(e2.nombre||"—"))+" · <b>"+fmt$(+g.monto||0)+"</b>"; }).join(" + ")+
-          (firmGen ? ' <span class="tag ok">firmado en pantalla</span>' : "")+"</div>"+
-        '<div class="fila">'+
-          (firmGen ? "" : '<button class="'+G+'" data-gfirma="'+S_+'">Firmar aquí</button>')+
-          '<button class="'+G+'" data-gdl="'+S_+'">PDF</button>'+
+      ? '<div class="fila"><span class="muted">sin recibo</span><button class="'+G+'" data-gnew="'+S_+'">Crear</button></div>'
+      : '<div class="fila" style="gap:6px 10px"><span class="dato">'+gF.map(g => { const e2 = empById(g.empId)||{}; return esc(String(e2.nombre||"—"))+" · <b>"+fmt$(+g.monto||0)+"</b>"; }).join(" + ")+"</span>"+
+          (firmGen ? '<span class="tag ok">firmado en pantalla</span>' : "")+"</div>"+
+        fila('<button class="'+G+'" data-gdl="'+S_+'">PDF</button>'+
           '<button class="'+G+'" data-gprn="'+S_+'">Imprimir</button>'+
-          '<button class="'+G+'" data-gedit="'+S_+'">Cambiar persona o monto</button></div>');
+          (firmGen ? "" : '<button class="'+G+'" data-gfirma="'+S_+'">Firmar en pantalla</button>'))+
+        fila('<button class="nxlnk" data-gedit="'+S_+'">Cambiar persona o monto</button>'));
   const cuerpoRec = gen+
-    '<div class="'+(gen ? "sub" : "")+'" style="color:var(--ink);font-size:13px"><b>Individuales</b> · '+nRec+(nRec === 1 ? " recibo" : " recibos")+
+    kv("Individuales", '<span class="dato"><b>'+nRec+"</b>"+(nRec === 1 ? " recibo" : " recibos")+"</span>"+
       (cuadra
-        ? '<div class="fila">'+
-            '<button class="'+G+'" data-act="verArea" data-suf="'+S_+'">Ver</button>'+
+        ? fila('<button class="'+G+'" data-act="pdfDl" data-suf="'+S_+'">PDF</button>'+
             '<button class="'+G+'" data-act="recInd" data-suf="'+S_+'">Uno por persona</button>'+
-            '<button class="'+G+'" data-act="pdfDl" data-suf="'+S_+'">PDF</button>'+
-            '<button class="'+G+'" data-act="pdfWa" data-suf="'+S_+'">Enviar al director</button></div>'+
-          '<div class="fila">'+tog("data-envok", !!ar.envOk, "Recibos enviados al director")+"</div>"
-        : '<p class="muted" style="margin:6px 0 0;font-size:12.5px">Se generan cuando el reparto cuadre con el asignado.</p>')+"</div>";
+            '<button class="'+G+'" data-act="verArea" data-suf="'+S_+'">Ver en pantalla</button>')
+        : '<p class="muted" style="margin:6px 0 0;font-size:12.5px">Se generan cuando el reparto cuadre con el asignado.</p>'))+
+    (cuadra ? kv("Envío", fila('<button class="'+G+'" data-act="pdfWa" data-suf="'+S_+'">Enviar al director por WhatsApp</button>')+
+      fila(tog("data-envok", !!ar.envOk, "Ya se los envié"))) : "");
   /* ── entrega ── */
   const cita = ((per.agenda||{}).slots||[]).find(z => z.suf === suf);
   const citaTxt = cita ? "cita "+hhmmDe(+cita.min||0)+(per.agenda.fecha ? " · "+new Date(per.agenda.fecha+"T12:00:00").toLocaleDateString("es-MX",{day:"numeric",month:"short"}) : "") : "";
   const cuerpoEnt =
-    tog("data-entok", !!ar.entregado, "GE entregado al director")+
-    (ar.tmpEnt ? '<div class="fila" style="font-size:12.5px"><span class="tag '+(ar.firmado ? "ok" : "warn")+'">temporal</span><span class="grow" style="min-width:0">se lo llevó <b>'+esc(ar.tmpEnt.quien||"")+"</b> el "+esc(new Date(+ar.tmpEnt.ts||Date.now()).toLocaleDateString("es-MX",{day:"numeric",month:"short"}))+"</span>"+
-      (A ? '<button class="'+G+'" title="Volver a generar la relación" data-act="acuseTmp" data-suf="'+S_+'">Relación</button><button class="'+G+'" title="Quitar la marca de entrega temporal" data-acusedel="'+S_+'">Quitar</button>' : "")+"</div>" : "")+
-    (A ? '<div class="fila">'+(ar.tmpEnt ? "" : '<button class="'+G+'" data-act="acuseTmp" data-suf="'+S_+'">Se lo lleva otro director</button>')+
-      '<button class="'+G+'" data-act="agenda">'+(cita ? "Ver su cita en la agenda" : "Agendar cita")+"</button></div>" : "");
+    kv("Entrega", tog("data-entok", !!ar.entregado, "GE entregado al director"))+
+    (A ? kv("Cita", '<div class="fila" style="gap:6px 10px"><span class="dato">'+(cita ? esc(citaTxt.replace("cita ", "")) : '<span class="muted">sin cita</span>')+'</span><button class="'+G+'" data-act="agenda">'+(cita ? "Ver agenda" : "Agendar")+"</button></div>") : "")+
+    (ar.tmpEnt
+      ? kv("Temporal", '<div class="fila" style="gap:6px 10px"><span class="dato">se lo llevó <b>'+esc(ar.tmpEnt.quien||"")+"</b> el "+esc(new Date(+ar.tmpEnt.ts||Date.now()).toLocaleDateString("es-MX",{day:"numeric",month:"short"}))+"</span>"+
+          '<span class="tag '+(ar.firmado ? "ok" : "warn")+'">'+(ar.firmado ? "ya firmó" : "faltan sus recibos")+"</span></div>"+
+          (A ? fila('<button class="'+G+'" title="Volver a generar la relación" data-act="acuseTmp" data-suf="'+S_+'">Relación</button><button class="'+G+'" title="Quitar la marca de entrega temporal" data-acusedel="'+S_+'">Quitar marca</button>') : ""))
+      : (A && !ar.entregado ? kv("Si no viene", fila('<button class="'+G+'" data-act="acuseTmp" data-suf="'+S_+'">Se lo lleva otro director</button>')) : ""));
   /* ── firma y comprobaciones ── */
   const cuerpoComp =
-    tog("data-firmok", !!ar.firmado, "Recibos firmados recibidos")+
-    '<div class="fila">'+scansRowHTML(suf)+"</div>"+
-    '<p class="muted" style="font-size:11.5px;margin:8px 0 0">🧾 el general firmado por el director · 👥 los individuales firmados por su personal.</p>';
+    kv("Firma", tog("data-firmok", !!ar.firmado, "Recibos firmados recibidos"))+
+    kv("Archivos", fila(scansRowHTML(suf))+
+      '<p class="muted" style="font-size:11.5px;margin:8px 0 0">🧾 el general firmado por el director · 👥 los individuales firmados por su personal.</p>');
   /* ── cada sección plegada, con su resumen en un renglón ── */
   const AB = ui.dirAb || (ui.dirAb = {});
   const ac = (id, tit, res, cuerpo, extra) => '<div class="nxac'+(AB[id] ? " ab" : "")+'" data-acc="'+id+'"'+(extra||"")+'>'+
@@ -2409,7 +2422,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-21 · r43";
+const APP_VER = "2026-12-21 · r44";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];

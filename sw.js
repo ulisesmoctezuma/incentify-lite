@@ -1,8 +1,8 @@
 /* INCENTIFY LITE — service worker: deja el cascarón instalado para abrir
    al instante; los datos SIEMPRE van al servidor (nunca se cachean). */
-const CACHE = 'incentify-lite-v1';
+const CACHE = 'incentify-lite-v2';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest',
-  './iconos/icon-192.png', './iconos/icon-512.png', './iconos/icon-maskable-512.png', './iconos/apple-touch-icon.png'];
+  './iconos/icon-192-v2.png', './iconos/icon-512-v2.png', './iconos/icon-maskable-512-v2.png', './iconos/apple-touch-icon-v2.png', './iconos/favicon-32.png'];
 self.addEventListener('install', ev => {
   ev.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

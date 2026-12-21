@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>INCENTIFY LITE</title>
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="apple-touch-icon" href="./iconos/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="./iconos/apple-touch-icon-v2.png">
+<link rel="icon" type="image/png" sizes="32x32" href="./iconos/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./iconos/icon-192-v2.png">
 <meta name="theme-color" content="#3A5A80">
 <script src="./config.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
@@ -2427,7 +2429,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-21 · r46";
+const APP_VER = "2026-12-21 · r47";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];

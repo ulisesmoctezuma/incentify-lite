@@ -2477,7 +2477,7 @@ function sumRows(ar){
 
 /* ════════════ TAB: RECIBOS ════════════ */
 /* ══════ VACIADO MENSUAL: el concentrado de distribución GE (formato del Excel de Ulises) ══════ */
-const APP_VER = "2026-12-22 · r50";
+const APP_VER = "2026-12-24 · r51";
 for(const idv of ["verSb","verLg"]){ const elv = document.getElementById(idv); if(elv) elv.textContent = "v " + APP_VER; }
 function vacDe(pid){
   const per = S.periodos[pid];
@@ -4118,7 +4118,7 @@ async function modalScans(suf){
   const el = $("#scLista");
   if(el) el.innerHTML = (lista.length ? filas : '<div class="banner info" style="margin-top:8px">Aún no hay comprobaciones de esta dirección en este período.</div>');
 }
-function modalVerRecibos(suf, listaDirecta, titulo){
+function modalVerRecibos(suf, listaDirecta, titulo, modo){
   const sel = listaDirecta ? {items: listaDirecta} : seleccionRecibos(suf);
   const items = sel.items.length ? sel.items : [muestraItem()];
   const esMuestra = !sel.items.length;
@@ -4129,10 +4129,12 @@ function modalVerRecibos(suf, listaDirecta, titulo){
     '<div class="row" style="margin-top:10px">',
       (esMuestra
         ? '<button class="btn sec grow" data-act="muestra">🖨 Imprimir muestra</button>'
-        : (listaDirecta
+        : (modo === "pp"
+            ? '<button class="btn sec grow" data-act="pvPrn">🖨 Imprimir'+(items.length > 1 ? " los "+items.length : "")+"</button>"
+          : listaDirecta
             ? '<button class="btn sec grow" data-act="genPdf">🖨 Imprimir</button>'
             : '<button class="btn sec grow" data-act="pdfArea" data-suf="'+esc(suf||"")+'">🖨 Imprimir</button>')),
-      '<button class="btn ghost grow" data-act="mClose">Cerrar</button>',
+      (modo === "pp" ? '<button class="btn ghost grow" data-act="volverCerrar">‹ Volver a la lista</button>' : '<button class="btn ghost grow" data-act="mClose">Cerrar</button>'),
     "</div>"
   ].join(""));
   requestAnimationFrame(() => {
@@ -4150,27 +4152,75 @@ function modalRecibosInd(suf){
   const opcs = areasDe().slice().sort((a,b)=> posArea(a)-posArea(b) || a.localeCompare(b))
     .filter(x => per.areas[x] && ((per.areas[x].rows||[]).length || (+per.areas[x].asignado||0) > 0));
   const sel = seleccionRecibos(suf);
+  if(ui.ppSuf !== suf){ ui.ppSuf = suf; ui.ppSel = {}; ui.ppQ = ""; }
+  ui.ppSel = ui.ppSel || {};
+  const L = 'class="nxlnk" style="padding:2px 0;font-size:12.5px;font-weight:600"';
   const filas = sel.items.map(it =>
-    '<div class="row" data-ppfila data-ppnom="'+esc(normTxt(it.id+" "+it.nombre))+'" style="padding:8px 0;border-bottom:1px solid var(--line);gap:8px">'+
-      '<div class="grow" style="min-width:0"><strong class="num">'+esc(it.id)+'</strong> '+esc(it.nombre)+'<br><span class="muted num">'+fmt$(it.monto)+' · '+esc(nombrePdfEmp(suf, ui.perSel, it.id))+'.pdf</span></div>'+
-      '<button class="btn sm sec" title="Descargar su PDF" data-act="pdfDl" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">⬇</button>'+
-      '<button class="btn sm wa" title="Compartir su PDF + mensaje" data-act="pdfWa" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">📤</button>'+
-    "</div>").join("");
+    '<div data-ppfila data-ppnom="'+esc(normTxt(it.id+" "+it.nombre))+'" data-ppid="'+esc(it.id)+'" style="padding:9px 0;border-bottom:1px solid var(--line)">'+
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin:0;cursor:pointer;font-size:13.5px;font-weight:400;color:var(--ink);text-transform:none;letter-spacing:0">'+
+        '<input type="checkbox" data-ppsel="'+esc(it.id)+'"'+(ui.ppSel[it.id] ? " checked" : "")+' style="width:20px;height:20px;flex-shrink:0;margin-top:1px;accent-color:var(--vino)">'+
+        '<span style="flex:1 1 auto;min-width:0"><strong class="num">'+esc(it.id)+"</strong> "+esc(it.nombre)+"</span>"+
+        '<b class="num" style="flex-shrink:0;margin-left:auto">'+fmt$(it.monto)+"</b></label>"+
+      '<div style="display:flex;flex-wrap:wrap;gap:2px 18px;margin:5px 0 0 30px">'+
+        '<button '+L+' data-act="ppVer" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">Ver</button>'+
+        '<button '+L+' data-act="ppPrn" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">Imprimir</button>'+
+        '<button '+L+' title="Descargar su PDF ('+esc(nombrePdfEmp(suf, ui.perSel, it.id))+'.pdf)" data-act="pdfDl" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">Descargar</button>'+
+        '<button '+L+' title="Compartir su PDF + mensaje" data-act="pdfWa" data-suf="'+esc(suf)+'" data-pemp="'+esc(it.id)+'">Enviar</button>'+
+      "</div></div>").join("");
   const cuerpo = sel.items.length ? filas
     : '<div class="banner info" style="margin-top:10px">Esta dirección aún no tiene recibos listos: debe cuadrar con el asignado y tener montos.</div>';
-  modal(['<h3>👥 Un PDF por persona</h3>',
+  modal(['<h3>👥 Recibos por persona</h3>',
     '<div style="margin-top:8px"><label>Dirección</label><select id="indArea">'+opcs.map(x => {
       const ar = per.areas[x]||{};
       const n = (ar.rows||[]).filter(r => (+r.monto||0) > 0).length;
       const ok = n > 0 && (+ar.asignado||0) > 0 && Math.abs((+ar.asignado||0) - sumRows(ar)) < 0.005;
       return '<option value="'+esc(x)+'"'+(x===suf?" selected":"")+'>'+(posArea(x)<99? posArea(x)+". ":"")+esc(x)+" — "+esc(nombreArea(x))+(ok?"":" · no cuadra")+"</option>";
     }).join("")+"</select></div>",
-    '<p class="muted" style="margin-top:6px">Cada PDF trae SOLO el recibo de esa persona, con su folio de siempre.</p>',
+    '<p class="muted" style="margin-top:6px">Ve o imprime el recibo de cada persona sin descargarlo, o marca varios y trabájalos juntos.</p>',
+    (sel.items.length ? '<div style="display:flex;gap:18px;margin-top:6px"><button class="nxlnk" style="padding:2px 0;font-size:12.5px" data-act="ppTodos">Marcar los de esta lista</button><button class="nxlnk" style="padding:2px 0;font-size:12.5px" data-act="ppNinguno">Quitar marcas</button></div>' : ""),
     (sel.items.length > 5 ? '<div class="row" style="margin-top:8px;gap:8px;align-items:center"><div class="grow"><input id="ppQ" placeholder="\ud83d\udd0d Buscar por nombre o ID\u2026" autocomplete="off"></div><span class="muted num" id="ppN" style="flex-shrink:0">'+sel.items.length+' de '+sel.items.length+'</span></div>' : ""),
     '<div class="banner info" id="ppVacio" style="margin-top:10px;display:none">Nadie coincide con esa b\u00fasqueda en esta direcci\u00f3n.</div>',
     cuerpo,
+    '<div id="ppBarra">'+ppBarraHTML(suf)+"</div>",
     '<button class="btn full ghost" style="margin-top:12px" data-act="mClose">Cerrar</button>'
   ].join(""));
+  if(ui.ppQ){ const q = $("#ppQ"); if(q){ q.value = ui.ppQ; q.dispatchEvent(new Event("input", { bubbles: true })); } }
+}
+/* Los recibos marcados en «Un PDF por persona», en el orden de la lista */
+function ppItems(suf, ids){
+  const todos = seleccionRecibos(suf).items;
+  if(ids && ids.length === 1) return seleccionRecibos(suf, ids[0]).items;   /* uno solo: con su nombre de archivo de siempre */
+  return todos.filter(it => !ids || ids.includes(it.id));
+}
+function ppMarcados(suf){ const m = ui.ppSel || {}; return seleccionRecibos(suf).items.filter(it => m[it.id]).map(it => it.id); }
+function ppBarraHTML(suf){
+  const ids = ppMarcados(suf); if(!ids.length) return "";
+  const tot = seleccionRecibos(suf).items.filter(it => ids.includes(it.id)).reduce((a, it) => a + (+it.monto||0), 0);
+  return '<div class="nxbarra" data-ppbarra style="bottom:0;margin-top:12px"><span style="flex:1 1 120px"><b>'+ids.length+(ids.length === 1 ? " marcado" : " marcados")+"</b><br>"+fmt$(tot)+"</span>"+
+    '<button class="btn sm" data-act="ppSelVer">Ver</button><button class="btn sm p" data-act="ppSelPrn">Imprimir</button><button class="btn sm" data-act="ppSelPdf">PDF</button></div>';
+}
+function ppTitulo(suf, items){
+  return items.length === 1 ? nombrePdfEmp(suf, ui.perSel, items[0].id) : nombrePdf(suf, ui.perSel)+"_"+items.length+"_RECIBOS";
+}
+function ppVer(suf, ids){
+  const items = ppItems(suf, ids); if(!items.length) return;
+  ui.pv = { suf, ids };
+  modalVolver = () => modalRecibosInd(suf);
+  modalVerRecibos(suf, items, items.length === 1 ? items[0].id+" · "+items[0].nombre : items.length+" recibos de "+nomCorto(suf), "pp");
+}
+async function ppImprimir(suf, ids){
+  const items = ppItems(suf, ids); if(!items.length) return;
+  modalVolver = () => modalRecibosInd(suf);
+  const ok = await imprimirVector(items, ppTitulo(suf, items));
+  if(!ok){ modalVolver = null; imprimirConTitulo(items.map(reciboHTML).join(""), ppTitulo(suf, items)); }
+}
+async function ppPdf(suf, ids){
+  const items = ppItems(suf, ids); if(!items.length || !libsPdf()) return;
+  const nom = ppTitulo(suf, items);
+  modal('<h3>Generando '+esc(nom)+'.pdf</h3><p class="muted" id="genProg" style="margin-top:8px">Preparando…</p>');
+  const blob = await generarPdfBlob(items, (i, n) => { const el = $("#genProg"); if(el) el.textContent = "Recibo "+i+" de "+n+"…"; });
+  descargarBlobComo(blob, nom+".pdf");
+  modalRecibosInd(suf);
 }
 /* Solo áreas cuadradas; solo personal con monto > 0; áreas por posición y personas por orden.
    empOnly: un solo colaborador (recibo individual, p. ej. DG y asistente de SQ por separado). */
@@ -7178,7 +7228,22 @@ document.addEventListener("click", ev => {
     modalVolver = t.dataset.pemp ? (() => modalRecibosInd(sufD)) : null;
     enviarPdfArea(sufD, t.dataset.pemp||null);
   }
-  else if(act==="recInd"){ modalVolver = null; modalRecibosInd(t.dataset.suf); }
+  else if(act==="recInd"){ modalVolver = null; ui.ppSuf = null; modalRecibosInd(t.dataset.suf); }   /* entrada nueva: sin marcas ni búsqueda previas */
+  else if(act==="ppVer") ppVer(t.dataset.suf, [t.dataset.pemp]);
+  else if(act==="ppPrn") ppImprimir(t.dataset.suf, [t.dataset.pemp]);
+  else if(act==="ppSelVer") ppVer(ui.ppSuf, ppMarcados(ui.ppSuf));
+  else if(act==="ppSelPrn") ppImprimir(ui.ppSuf, ppMarcados(ui.ppSuf));
+  else if(act==="ppSelPdf") ppPdf(ui.ppSuf, ppMarcados(ui.ppSuf));
+  else if(act==="pvPrn"){ if(ui.pv) ppImprimir(ui.pv.suf, ui.pv.ids); }
+  else if(act==="ppTodos" || act==="ppNinguno"){
+    ui.ppSel = ui.ppSel || {};
+    document.querySelectorAll("[data-ppfila]").forEach(f => {
+      if(act === "ppNinguno") ui.ppSel[f.dataset.ppid] = 0;
+      else if(f.style.display !== "none") ui.ppSel[f.dataset.ppid] = 1;
+      const c = f.querySelector("[data-ppsel]"); if(c) c.checked = !!ui.ppSel[f.dataset.ppid];
+    });
+    const b = $("#ppBarra"); if(b) b.innerHTML = ppBarraHTML(ui.ppSuf);
+  }
   else if(act==="pdfShare"){
     if(pdfPendiente){
       const p = pdfPendiente;
@@ -7452,6 +7517,7 @@ document.addEventListener("change", ev => {
       save(); const y=window.scrollY; render(); window.scrollTo(0,y);
     }
   }
+  else if(t.dataset.ppsel !== undefined){ ui.ppSel = ui.ppSel || {}; ui.ppSel[t.dataset.ppsel] = t.checked ? 1 : 0; const b = $("#ppBarra"); if(b) b.innerHTML = ppBarraHTML(ui.ppSuf); }
   else if(t.dataset.gsel !== undefined){ ui.genSel = ui.genSel || {}; ui.genSel[+t.dataset.gsel] = t.checked ? 1 : 0; const y = window.scrollY; render(); window.scrollTo(0, y); }
   else if(t.dataset.envok !== undefined) marcarCampo(t.dataset.envok, "envOk", !!t.checked); /* recibo enviado */
   else if(t.dataset.entok !== undefined) marcarCampo(t.dataset.entok, "entregado", !!t.checked); /* GE entregado al director */
@@ -7593,6 +7659,7 @@ document.addEventListener("input", ev => {
     return;
   }
   if(ev.target.id==="ppQ"){
+    ui.ppQ = ev.target.value;
     const toks = normTxt(ev.target.value).split(" ").filter(Boolean);
     const filas2 = document.querySelectorAll("[data-ppfila]");
     let nVis = 0;
